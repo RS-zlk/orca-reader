@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "reader",
   "name": "Orca Reader",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "OpenReader-style read-aloud plugin for Orca: single-column Chinese/English PDF, Markdown/TXT, LLM replies, and selected text with sentence-level highlighting powered by Fish Audio, Edge TTS, and OpenAI-compatible/local voices.",
   "license": "MIT",
   "engines": {

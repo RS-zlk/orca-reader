@@ -1,5 +1,5 @@
 import * as esbuild from 'esbuild'
-import { cp, mkdir, access, rm } from 'node:fs/promises'
+import { cp, mkdir, access, rm, readdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -25,7 +25,16 @@ async function copyPdfVendor() {
   )
   const cmapsSrc = resolve(root, 'node_modules/pdfjs-dist/cmaps')
   if (await exists(cmapsSrc)) {
-    await cp(cmapsSrc, resolve(vendorDir, 'cmaps'), { recursive: true })
+    const cmapsDir = resolve(vendorDir, 'cmaps')
+    await rm(cmapsDir, { recursive: true, force: true })
+    await mkdir(cmapsDir, { recursive: true })
+    for (const name of await readdir(cmapsSrc)) {
+      if (name.endsWith('.bcmap')) {
+        const bytes = await readFile(resolve(cmapsSrc, name))
+        await writeFile(resolve(cmapsDir, name.replace(/\.bcmap$/, '.txt')), bytes.toString('base64'), 'ascii')
+      }
+    }
+    await cp(resolve(cmapsSrc, 'LICENSE'), resolve(cmapsDir, 'LICENSE'))
   }
   await cp(resolve(root, 'node_modules/pdfjs-dist/LICENSE'), resolve(vendorDir, 'LICENSE'))
 }

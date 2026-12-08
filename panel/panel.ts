@@ -1,3 +1,4 @@
+import { TextCMapReaderFactory } from '../shared/pdf-cmaps.ts'
 import { docKeyForPdfBytes, docKeyForText } from '../shared/doc-key.ts'
 import '../src/protocol.ts'
 import type {
@@ -986,7 +987,9 @@ async function loadDocumentFromBytes(
         data: bytes.slice(),
         isEvalSupported: false,
         cMapUrl: '../editor/pdf/vendor/cmaps/',
-        cMapPacked: true
+        cMapPacked: true,
+        CMapReaderFactory: TextCMapReaderFactory,
+        useWorkerFetch: false
       })
       activePdfLoadingTask = loadingTask
       try {

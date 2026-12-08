@@ -1,3 +1,24 @@
+// shared/pdf-cmaps.ts
+var TextCMapReaderFactory = class {
+  baseUrl;
+  isCompressed;
+  constructor({ baseUrl = null, isCompressed = true } = {}) {
+    this.baseUrl = baseUrl;
+    this.isCompressed = isCompressed;
+  }
+  async fetch({ name }) {
+    if (!this.baseUrl || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(this.baseUrl)) throw new Error("A local relative CMap base URL is required");
+    if (!this.isCompressed) throw new Error("Only packed CMaps are supported");
+    if (!/^[a-zA-Z0-9_-]+$/.test(name)) throw new Error("Invalid CMap name");
+    const url = `${this.baseUrl}${name}.txt`;
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Unable to load CMap at ${url}: HTTP ${response.status}`);
+    const text = await response.text();
+    const decoded = atob(text);
+    return { cMapData: Uint8Array.from(decoded, (char) => char.charCodeAt(0)), isCompressed: true };
+  }
+};
+
 // shared/doc-key.ts
 function docKeyForPdfBytes(bytes) {
   let hash = 2166136261;
@@ -22278,7 +22299,7 @@ async function load(bytes) {
   const data = new Uint8Array(bytes.slice(0));
   docKey = docKeyForPdfBytes(data);
   try {
-    const loaded = await __webpack_exports__getDocument({ data, isEvalSupported: false, cMapUrl: "./vendor/cmaps/", cMapPacked: true }).promise;
+    const loaded = await __webpack_exports__getDocument({ data, isEvalSupported: false, cMapUrl: "./vendor/cmaps/", cMapPacked: true, CMapReaderFactory: TextCMapReaderFactory, useWorkerFetch: false }).promise;
     if (revision !== generation) {
       void loaded.destroy();
       return;
