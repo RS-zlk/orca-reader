@@ -129,9 +129,9 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
         await orca.host.call('statusBar.update', {
           id: STATUS_BAR_ID,
           icon: 'play',
-          text: 'Orca Reader',
+          text: 'Reader for Orca',
           tone: 'neutral',
-          tooltip: 'Orca Reader — 点击播放/暂停'
+          tooltip: 'Reader for Orca — 点击播放/暂停'
         })
         return
       }
@@ -473,7 +473,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     try {
       const text = await readSystemClipboard()
       if (!text) {
-        await notify('Orca Reader', '剪贴板为空，请先复制需要朗读的文字。')
+        await notify('Reader for Orca', '剪贴板为空，请先复制需要朗读的文字。')
         return
       }
       orca.panels.post('reader.speakText', {
@@ -483,7 +483,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
         autoPlay: true
       })
     } catch (err) {
-      await notify('Orca Reader', `读取剪贴板失败：${err instanceof Error ? err.message : String(err)}`)
+      await notify('Reader for Orca', `读取剪贴板失败：${err instanceof Error ? err.message : String(err)}`)
     }
   })
 
@@ -491,7 +491,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     try {
       const replies = await agentReader.listLatestReplies(6)
       if (replies.length === 0) {
-        await notify('Orca Reader', '未找到可朗读的大模型回复。')
+        await notify('Reader for Orca', '未找到可朗读的大模型回复。')
         return
       }
       const preferred =
@@ -505,10 +505,10 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
         autoPlay: true
       })
     } catch (err) {
-      await notify('Orca Reader', `读取大模型回复失败：${err instanceof Error ? err.message : String(err)}`)
+      await notify('Reader for Orca', `读取大模型回复失败：${err instanceof Error ? err.message : String(err)}`)
     }
   })
 
   await updateStatusBar(null)
-  orca.log('Orca Reader worker activated')
+  orca.log('Reader for Orca worker activated')
 }

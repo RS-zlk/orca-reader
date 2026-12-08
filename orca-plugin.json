@@ -2,8 +2,8 @@
   "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
   "manifestVersion": 2,
   "id": "reader",
-  "name": "Orca Reader",
-  "version": "0.1.1",
+  "name": "Reader for Orca",
+  "version": "0.1.2",
   "description": "OpenReader-style read-aloud plugin for Orca: single-column Chinese/English PDF, Markdown/TXT, LLM replies, and selected text with sentence-level highlighting powered by Fish Audio, Edge TTS, and OpenAI-compatible/local voices.",
   "license": "MIT",
   "engines": {
@@ -23,7 +23,7 @@
     "panels": [
       {
         "id": "reader",
-        "title": "Orca Reader",
+        "title": "Reader for Orca",
         "icon": "play",
         "entry": "panel/index.html"
       }
@@ -31,7 +31,7 @@
     "customEditors": [
       {
         "id": "pdf-reader",
-        "title": "Orca Reader",
+        "title": "Reader for Orca",
         "extensions": [".pdf"],
         "entry": "editor/pdf/index.html",
         "priority": "option",
@@ -39,7 +39,7 @@
       },
       {
         "id": "md-reader",
-        "title": "Orca Reader",
+        "title": "Reader for Orca",
         "extensions": [".md", ".markdown", ".mdx", ".txt"],
         "entry": "editor/markdown/index.html",
         "priority": "option"
@@ -52,32 +52,32 @@
     "commands": [
       {
         "id": "orcaReader.togglePanel",
-        "title": "Orca Reader: 打开或收起侧边栏",
+        "title": "Reader for Orca: 打开或收起侧边栏",
         "action": "sidebar.right.toggle"
       },
       {
         "id": "orcaReader.togglePlay",
-        "title": "Orca Reader: 播放 / 暂停"
+        "title": "Reader for Orca: 播放 / 暂停"
       },
       {
         "id": "orcaReader.stop",
-        "title": "Orca Reader: 停止朗读"
+        "title": "Reader for Orca: 停止朗读"
       },
       {
         "id": "orcaReader.nextSentence",
-        "title": "Orca Reader: 下一句"
+        "title": "Reader for Orca: 下一句"
       },
       {
         "id": "orcaReader.prevSentence",
-        "title": "Orca Reader: 上一句"
+        "title": "Reader for Orca: 上一句"
       },
       {
         "id": "orcaReader.readClipboard",
-        "title": "Orca Reader: 朗读剪贴板内容"
+        "title": "Reader for Orca: 朗读剪贴板内容"
       },
       {
         "id": "orcaReader.readLatestAgent",
-        "title": "Orca Reader: 朗读最新大模型回复"
+        "title": "Reader for Orca: 朗读最新大模型回复"
       }
     ],
     "keybindings": [
@@ -92,9 +92,9 @@
       {
         "id": "reader-status",
         "icon": "play",
-        "text": "Orca Reader",
+        "text": "Reader for Orca",
         "tone": "neutral",
-        "tooltip": "Orca Reader — 点击播放/暂停",
+        "tooltip": "Reader for Orca — 点击播放/暂停",
         "command": "orcaReader.togglePlay"
       }
     ],

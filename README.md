@@ -1,4 +1,4 @@
-# Orca Reader
+# Reader for Orca
 
 [![AI Co-authored](https://img.shields.io/badge/AI_Co--authored-Multi--Agent-blueviolet?style=flat-square)](#ai协作)
 ![Orca Plugin](https://img.shields.io/badge/Orca-Plugin-0ea5e9?style=flat-square)
@@ -49,8 +49,8 @@ orca plugin dev load .
 ```
 
 加载后：
-- 在右侧边栏打开 **Orca Reader**，进入「设置」填写你的 **Fish Audio API Key**（及可选的 `reference_id`）；
-- 打开任意 `.pdf` / `.md` / `.txt` 文件，点击标签页右上角视图切换中的 **Orca Reader** 即可开始整篇朗读与逐句高亮。
+- 在右侧边栏打开 **Reader for Orca**，进入「设置」填写你的 **Fish Audio API Key**（及可选的 `reference_id`）；
+- 打开任意 `.pdf` / `.md` / `.txt` 文件，点击标签页右上角视图切换中的 **Reader for Orca** 即可开始整篇朗读与逐句高亮。
 
 阅读视图中，点击段首的耳机按钮可从该段开始朗读或暂停；正文点击不会误触发播放。
 
