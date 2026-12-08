@@ -1,5 +1,9 @@
 # Orca Reader
 
+[![AI Co-authored](https://img.shields.io/badge/AI_Co--authored-Multi--Agent-blueviolet?style=flat-square)](#ai协作)
+![Orca Plugin](https://img.shields.io/badge/Orca-Plugin-0ea5e9?style=flat-square)
+![License: MIT](https://img.shields.io/badge/License-MIT-22c55e?style=flat-square)
+
 参考 [Zotero OpenReader](https://github.com/xujialiu/Zotero-OpenReader.git) 的 Orca 语音朗读插件，支持四大场景：
 
 1. **单栏中文 PDF 整篇朗读**：离线 `pdf.js`（内置 CJK `cmaps`）渲染、单栏中文断行无缝合并、页眉/页脚/页码过滤、TextLayer 逐句同步高亮、段首耳机起读、划词朗读、自动滚屏、反色护眼与断点续听。
@@ -55,3 +59,9 @@ orca plugin dev load .
 ```bash
 orca plugin install RS-zlk/orca-reader
 ```
+
+## AI协作
+
+![Antigravity](https://img.shields.io/badge/Antigravity-4285F4?style=flat-square)
+![Codex](https://img.shields.io/badge/Codex-10A37F?style=flat-square)
+![CodeBuddy](https://img.shields.io/badge/CodeBuddy-6366F1?style=flat-square)
