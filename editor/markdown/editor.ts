@@ -493,14 +493,14 @@ function renderDocument(rawText: string): void {
 // Playback
 // ---------------------------------------------------------------------------
 
-const synth: SynthesizeFn = async (text, overrides) => {
+const synth: SynthesizeFn = async (text, overrides, signal) => {
   const input: SynthesizeRequest = { text }
   if (overrides?.provider) input.provider = overrides.provider
   if (overrides?.voice) input.voice = overrides.voice
   if (overrides?.model) input.model = overrides.model
   if (typeof overrides?.speed === 'number') input.speed = overrides.speed
   else if (typeof currentSettings.speed === 'number') input.speed = currentSettings.speed
-  return orca.plugin.request('tts.synthesize', input)
+  return orca.plugin.request('tts.synthesize', input, signal ? { signal } : undefined)
 }
 
 

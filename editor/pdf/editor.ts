@@ -7,6 +7,8 @@ import { OrcaAudioPlayer } from '../../shared/audio-player.ts'
 import { HEADPHONES, paragraphPositions, setParagraphButton } from '../../shared/paragraph-buttons.ts'
 import { splitIntoSentences } from '../../src/text/splitter.ts'
 import type { ReaderSettings, TtsProviderId } from '../../src/tts/types.ts'
+import type { PdfView } from '../../src/protocol.ts'
+import { parsePdfView } from '../../src/pdf-view-store.ts'
 import { extractSingleColumnChinesePage, normalizePdfStr, type PdfSentence, type PdfTextItemLike, type PdfCharSpanRef, type PdfParagraph } from './pdf-text.ts'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs'
@@ -19,6 +21,48 @@ let observer: IntersectionObserver | null=null
 let zoomMode: 'manual' | 'fit-width' | 'fit-page' = 'fit-width'
 let zoomTimer: ReturnType<typeof setTimeout> | undefined, resizeTimer: ReturnType<typeof setTimeout> | undefined
 let scrollFrame=0
+let requestedBytes: Uint8Array | null = null, loadedBytes: Uint8Array | null = null
+let viewReady=false, viewRevision=0, restoringView=false, viewDirty=false
+let expectedScroll: {left:number;top:number} | null = null
+const visibilityWaiters=new Set<()=>void>()
+function wakeVisibilityWaiters(){for(const wake of visibilityWaiters)wake()}
+function waitForLayout(revision:number):Promise<void> {
+ if(revision!==generation || (!document.hidden && scrollArea.clientWidth>0 && scrollArea.clientHeight>0))return Promise.resolve()
+ return new Promise(resolve=>{const wake=()=>{if(revision!==generation || (!document.hidden && scrollArea.clientWidth>0 && scrollArea.clientHeight>0)){visibilityWaiters.delete(wake);resolve()}};visibilityWaiters.add(wake)})
+}
+let viewTimer: ReturnType<typeof setTimeout> | undefined
+let pendingView: {docKey:string; view:PdfView} | null = null
+const clampRatio=(n:number)=>Math.max(0,Math.min(1,n))
+function captureView(): PdfView | null {
+ if(document.hidden || scrollArea.clientWidth<=0 || scrollArea.clientHeight<=0 || !pages.length)return null
+ const area=scrollArea.getBoundingClientRect(), top=area.top+scrollArea.clientTop
+ const p=pages.reduce<Page|undefined>((best,current)=>{
+  const r=current.element.getBoundingClientRect(), d=top<r.top?r.top-top:top>r.bottom?top-r.bottom:0
+  if(!best)return current
+  const b=best.element.getBoundingClientRect(), bd=top<b.top?b.top-top:top>b.bottom?top-b.bottom:0
+  return d<bd?current:best
+ },undefined)
+ if(!p)return null
+ const rect=p.element.getBoundingClientRect(), maxX=scrollArea.scrollWidth-scrollArea.clientWidth
+ if(!Number.isFinite(rect.height) || rect.height<=0 || !Number.isFinite(scrollArea.scrollTop) || !Number.isFinite(scrollArea.scrollLeft))return null
+ return {zoomMode,zoom,viewPage:p.number,pageOffsetRatio:clampRatio((top-rect.top)/rect.height),scrollLeftRatio:maxX>0?clampRatio(scrollArea.scrollLeft/maxX):0}
+}
+function flushView() {
+ clearTimeout(viewTimer);viewTimer=undefined
+ const captured=viewReady && viewDirty?captureView():null
+ if(captured && docKey)pendingView={docKey,view:captured}
+ const snapshot=pendingView;pendingView=null;if(snapshot)viewDirty=false
+ if(snapshot)void orca.plugin.request('pdf-view.save',snapshot).catch(()=>{})
+}
+function scheduleView() {
+ viewDirty=true
+ if(restoringView || (!viewReady && viewRevision===0))return
+ const captured=captureView();if(!captured || !docKey)return
+ pendingView={docKey,view:captured};clearTimeout(viewTimer)
+ if(!viewReady)return
+ viewTimer=setTimeout(()=>{const snapshot=pendingView;pendingView=null;viewTimer=undefined;if(snapshot){viewDirty=false;void orca.plugin.request('pdf-view.save',snapshot).catch(()=>{})}},250)
+}
+function sameBytes(a:Uint8Array|null,b:Uint8Array):boolean { if(!a || a.length!==b.length)return false; for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false; return true }
 const MAX_RENDERED_PAGES=10
 let clock=0, noticeTimer: ReturnType<typeof setTimeout> | undefined
 function showNotice(msg:string,isError=false) { clearTimeout(noticeTimer); notice.textContent=msg; if(msg) noticeTimer=setTimeout(()=>{notice.textContent=''},isError?6000:2500) }
@@ -44,13 +88,13 @@ function setPlayIcon(button:HTMLButtonElement,status:IconStatus) {
   button.title=label
   button.setAttribute('aria-label',label)
 }
-const player=new OrcaAudioPlayer((text,overrides)=>orca.plugin.request('tts.synthesize',{
+const player=new OrcaAudioPlayer((text,overrides,signal)=>orca.plugin.request('tts.synthesize',{
   text,
   ...(overrides?.provider ? { provider: overrides.provider } : {}),
   ...(overrides?.voice ? { voice: overrides.voice } : {}),
   ...(overrides?.model ? { model: overrides.model } : {}),
   ...(typeof overrides?.speed === 'number' ? { speed: overrides.speed } : {})
-}),{
+},signal ? { signal } : undefined),{
   onStateChange: ({status,currentIndex,total,error})=>{ updateParagraphButtons(status,currentIndex); el('status').dataset.status=status; setPlayIcon(el<HTMLButtonElement>('play'),status); el('counter').textContent=`${total ? currentIndex+1 : 0}/${total}`; if(error) showNotice(error,true); report(status,currentIndex,total) },
   onSentenceStart: (index)=>{ if(selectionMode) return; const sentence=sentences[index]; if(!sentence)return; pageInput.value=String(sentence.pageNumber); void showSentence(sentence,true); void orca.plugin.request('progress.save',{docKey,page:sentence.pageNumber,sentenceIndex:index}).catch(()=>{}) },
   onFinish: ()=>{ if(selectionMode){ selectionMode=false; player.load(sentences,selectedIndex) } }
@@ -87,13 +131,31 @@ function draw(pageNumber:number,refs:PdfCharSpanRef[],className:string) { for(co
 async function showSentence(sentence:PdfSentence,shouldScroll:boolean) {const p=pages[sentence.pageNumber-1];if(!p)return;await renderPage(p);if(sentences[player.getState().currentIndex]!==sentence || selectionMode)return;draw(sentence.pageNumber,sentence.spans,'or-pdf-sentence-box');if(shouldScroll && autoScroll.checked)(p.element.querySelector('.or-pdf-sentence-box')??p.element).scrollIntoView({behavior:'smooth',block:'center',inline:'nearest'})}
 function fullPlayback(index:number) { if(!sentences.length)return; if(selectionMode){selectionMode=false;player.load(sentences,index)} void player.jumpTo(index,true) }
 function indexFor(node:Node|null, offset=0):number {const element=node instanceof Element?node:node?.parentElement;const span=element?.closest<HTMLElement>('[data-item-index]');const page=span?.closest<HTMLElement>('[data-page]');if(!span||!page)return -1;const item=Number(span.dataset.itemIndex), num=Number(page.dataset.page);const idx=sentences.findIndex(s=>s.pageNumber===num&&s.spans.some(r=>r.itemIndex===item&&offset>=r.startInItem&&offset<r.endInItem));return idx>=0?idx:sentences.findIndex(s=>s.pageNumber===num&&s.spans.some(r=>r.itemIndex===item)) }
-async function load(bytes:ArrayBuffer) { const revision=++generation; selectionMode=false;pageInput.value='1';player.stop();observer?.disconnect();pages=[];sentences=[];stack.replaceChildren();showNotice('正在读取 PDF…'); const data=new Uint8Array(bytes.slice(0));docKey=docKeyForPdfBytes(data);try {const loaded=await pdfjsLib.getDocument({data,isEvalSupported:false,cMapUrl:'./vendor/cmaps/',cMapPacked:true,CMapReaderFactory:TextCMapReaderFactory,useWorkerFetch:false}).promise;if(revision!==generation){void loaded.destroy();return} const prev=pdf;pdf=loaded;void prev?.destroy();el('pages').textContent=String(loaded.numPages);pageInput.max=String(loaded.numPages);observer=new IntersectionObserver(entries=>{for(const entry of entries){const p=pages[Number((entry.target as HTMLElement).dataset.page)-1];if(!p)continue;p.intersecting=entry.isIntersecting;if(entry.isIntersecting)void renderPage(p).catch(e=>showNotice(String(e),true))}evictPages()},{root:scrollArea,rootMargin:'800px'});
+async function load(bytes:ArrayBuffer) { flushView();const revision=++generation;wakeVisibilityWaiters();viewReady=false;viewRevision=0;restoringView=false;viewDirty=false;expectedScroll=null;selectionMode=false;pageInput.value='1';player.stop();observer?.disconnect();pages=[];sentences=[];stack.replaceChildren();showNotice('正在读取 PDF…'); const data=new Uint8Array(bytes.slice(0));docKey=docKeyForPdfBytes(data);const currentKey=docKey;zoomMode='fit-width';zoom=1;try {const loaded=await pdfjsLib.getDocument({data,isEvalSupported:false,cMapUrl:'./vendor/cmaps/',cMapPacked:true,CMapReaderFactory:TextCMapReaderFactory,useWorkerFetch:false}).promise;if(revision!==generation){void loaded.destroy();return} const prev=pdf;pdf=loaded;void prev?.destroy();el('pages').textContent=String(loaded.numPages);pageInput.max=String(loaded.numPages);observer=new IntersectionObserver(entries=>{for(const entry of entries){const p=pages[Number((entry.target as HTMLElement).dataset.page)-1];if(!p)continue;p.intersecting=entry.isIntersecting;if(entry.isIntersecting)void renderPage(p).catch(e=>showNotice(String(e),true))}evictPages()},{root:scrollArea,rootMargin:'800px'});
  for(let n=1;n<=loaded.numPages;n++){const page=await loaded.getPage(n);const content=await page.getTextContent();if(revision!==generation)return;const element=document.createElement('div');element.className='or-pdf-page';element.dataset.page=String(n);const items=content.items.map(item=>'str' in item ? item as TextItem : ({str:'',transform:[1,0,0,1,0,0],width:0,height:0}));const row=document.createElement('div');row.className='or-pdf-page-row';const gutter=document.createElement('div');gutter.className='or-pdf-gutter';row.append(gutter,element);const p:Page={number:n,page,items,element,row,gutter,paragraphs:[],rendered:false,renderedZoom:zoom,rendering:null,intersecting:false,used:0};pages.push(p);layoutPage(p);stack.append(row);observer.observe(element)}
- if(zoomMode!=='manual' && pages.length)applyZoom(computeFitZoom(zoomMode),{mode:zoomMode,debounceRenderMs:0});
- rebuildSentences();showNotice(sentences.length?'':'没有可朗读的文本');const interactionVersion=player.getInteractionVersion();const result=await orca.plugin.request('progress.get',{docKey}).catch(()=>null);if(revision!==generation || interactionVersion!==player.getInteractionVersion() || selectionMode || player.getState().status!=='idle')return;if(result?.progress && sentences.length){const index=Math.max(0,Math.min(sentences.length-1,result.progress.sentenceIndex));await player.jumpTo(index,false);const target=pages[(result.progress.page??sentences[index]!.pageNumber)-1];if(target){await renderPage(target);target.element.scrollIntoView({block:'center'})}showNotice('已恢复上次阅读位置')}
- }catch(e){if(revision===generation)showNotice(`PDF 加载失败：${String(e)}`,true)}}
+ if(pages.length && viewRevision===0 && !document.hidden && scrollArea.clientWidth>0 && scrollArea.clientHeight>0)applyZoom(computeFitZoom('fit-width'),{mode:'fit-width',debounceRenderMs:0,internal:true});
+ rebuildSentences();loadedBytes=requestedBytes?.slice()??null;showNotice(sentences.length?'':'没有可朗读的文本');const interactionVersion=player.getInteractionVersion(), initialViewRevision=0
+ const viewPromise=orca.plugin.request('pdf-view.get',{docKey:currentKey}).catch(()=>null)
+ const progressPromise=orca.plugin.request('progress.get',{docKey:currentKey}).catch(()=>null)
+ const viewResult=await viewPromise;if(revision!==generation)return
+ const view=parsePdfView(viewResult?.view)
+ const canRestore=()=>revision===generation && viewRevision===initialViewRevision && player.getInteractionVersion()===interactionVersion && !selectionMode && player.getState().status==='idle'
+ await waitForLayout(revision);if(revision!==generation)return
+ if(!view && canRestore() && zoomMode==='fit-width')applyZoom(computeFitZoom('fit-width'),{mode:'fit-width',debounceRenderMs:0,internal:true})
+ if(view && canRestore() && !document.hidden && scrollArea.clientWidth>0 && scrollArea.clientHeight>0){
+  restoringView=true
+  const target=pages[Math.min(pages.length,view.viewPage)-1]
+  applyZoom(view.zoomMode==='manual'?view.zoom:computeFitZoom(view.zoomMode,target),{mode:view.zoomMode,debounceRenderMs:0,internal:true})
+  if(target){await renderPage(target);await waitForLayout(revision);if(canRestore() && !document.hidden && scrollArea.clientWidth>0 && scrollArea.clientHeight>0){const area=scrollArea.getBoundingClientRect(), rect=target.element.getBoundingClientRect();scrollArea.scrollTop+=rect.top+view.pageOffsetRatio*rect.height-(area.top+scrollArea.clientTop);scrollArea.scrollLeft=view.scrollLeftRatio*Math.max(0,scrollArea.scrollWidth-scrollArea.clientWidth);expectedScroll={left:scrollArea.scrollLeft,top:scrollArea.scrollTop};pageInput.value=String(target.number)}}
+  if(revision===generation)restoringView=false
+ }
+ if(revision!==generation)return
+ viewReady=true;if(viewRevision!==initialViewRevision)scheduleView()
+ const result=await progressPromise;if(!canRestore())return
+ if(result?.progress && sentences.length){const index=Math.max(0,Math.min(sentences.length-1,result.progress.sentenceIndex));await player.jumpTo(index,false);if(revision!==generation || viewRevision!==initialViewRevision)return;const progressVersion=player.getInteractionVersion();if(!view){const target=pages[(result.progress.page??sentences[index]!.pageNumber)-1];if(target){await renderPage(target);if(revision===generation && viewRevision===initialViewRevision && player.getInteractionVersion()===progressVersion)target.element.scrollIntoView({block:'center'})}}showNotice('已恢复上次阅读位置')}
+ }catch(e){if(revision===generation){requestedBytes=null;loadedBytes=null;showNotice(`PDF 加载失败：${String(e)}`,true)}}}
 const disposables=[orca.on('theme',({colorScheme})=>{document.documentElement.classList.toggle('dark',colorScheme==='dark');document.documentElement.classList.toggle('light',colorScheme==='light')})]
-const documentDisposable=orca.document?.onDidChange(doc=>{if(doc.content.kind==='bytes')void load(doc.content.bytes)});if(documentDisposable)disposables.push(documentDisposable)
+const documentDisposable=orca.document?.onDidChange(doc=>{if(doc.content.kind!=='bytes')return;const bytes=new Uint8Array(doc.content.bytes);if(sameBytes(requestedBytes,bytes) || (!requestedBytes && sameBytes(loadedBytes,bytes)))return;requestedBytes=bytes.slice();void load(doc.content.bytes)});if(documentDisposable)disposables.push(documentDisposable)
 void orca.plugin.request('settings.read',{}).then(({settings})=>{const old=filter.checked;applySettings(settings);if(old!==filter.checked && pages.length)rebuildSentences(player.getState().currentIndex)}).catch(()=>{})
 disposables.push(orca.plugin.on('settings.changed',({settings})=>{const old=filter.checked;applySettings(settings);if(old!==filter.checked)rebuildSentences(player.getState().currentIndex)}))
 disposables.push(orca.plugin.on('transport.command',({action})=>{if(action==='toggle')void player.toggle();else transport(action)}))
@@ -105,12 +167,13 @@ function visiblePage():Page|undefined {
  const rect=scrollArea.getBoundingClientRect(), target=rect.top+scrollArea.clientHeight/3
  return pages.reduce<Page|undefined>((best,p)=>{const r=p.element.getBoundingClientRect();const distance=target<r.top?r.top-target:target>r.bottom?target-r.bottom:0;if(!best)return p;const br=best.element.getBoundingClientRect();const bestDistance=target<br.top?br.top-target:target>br.bottom?target-br.bottom:0;return distance<bestDistance?p:best},undefined)
 }
-function computeFitZoom(mode:'fit-width'|'fit-page'):number {
- const p=visiblePage()??pages[0];if(!p)return zoom
+function computeFitZoom(mode:'fit-width'|'fit-page',target?:Page):number {
+ const p=target??visiblePage()??pages[0];if(!p)return zoom
  const vp=p.page.getViewport({scale:1}), availW=Math.max(240,scrollArea.clientWidth-66), availH=Math.max(240,scrollArea.clientHeight-36)
  return Math.max(.5,Math.min(3,mode==='fit-width'?availW/vp.width:Math.min(availW/vp.width,availH/vp.height)))
 }
-function applyZoom(nextZoom:number,options:{mode?:'manual'|'fit-width'|'fit-page';debounceRenderMs?:number;anchorClientX?:number;anchorClientY?:number}={}) {
+function applyZoom(nextZoom:number,options:{mode?:'manual'|'fit-width'|'fit-page';debounceRenderMs?:number;anchorClientX?:number;anchorClientY?:number;internal?:boolean}={}) {
+ if(!options.internal)viewRevision++
  const rect=scrollArea.getBoundingClientRect(), x=(options.anchorClientX??rect.left+scrollArea.clientWidth/2)-rect.left-scrollArea.clientLeft, y=(options.anchorClientY??rect.top+scrollArea.clientHeight/2)-rect.top-scrollArea.clientTop
  // Anchor to a page rather than the whole stack, whose fixed gaps do not scale.
  const anchor=pages.find(p=>{const r=p.element.getBoundingClientRect();return rect.top+scrollArea.clientTop+y>=r.top && rect.top+scrollArea.clientTop+y<=r.bottom})??visiblePage()
@@ -119,6 +182,8 @@ function applyZoom(nextZoom:number,options:{mode?:'manual'|'fit-width'|'fit-page
  el('zoom').textContent=`${Math.round(zoom*100)}%`;el('fit-width').setAttribute('aria-pressed',String(zoomMode==='fit-width'));el('fit-page').setAttribute('aria-pressed',String(zoomMode==='fit-page'))
  for(const p of pages)layoutPage(p)
  if(anchor && oldRect){const newRect=anchor.element.getBoundingClientRect();scrollArea.scrollLeft+=newRect.left+ratioX*newRect.width-(rect.left+scrollArea.clientLeft+x);scrollArea.scrollTop+=newRect.top+ratioY*newRect.height-(rect.top+scrollArea.clientTop+y)}
+ expectedScroll={left:scrollArea.scrollLeft,top:scrollArea.scrollTop}
+ if(!options.internal)scheduleView()
  clearTimeout(zoomTimer)
  if(oldZoom===zoom && pages.every(p=>!p.rendered || p.renderedZoom===zoom))return
  const rerender=()=>{zoomTimer=undefined;const area=scrollArea.getBoundingClientRect();for(const p of pages){const r=p.element.getBoundingClientRect();if(r.bottom<area.top-800||r.top>area.bottom+800)continue;void renderPage(p).then(()=>{const active=selectionMode?undefined:sentences[player.getState().currentIndex];if(active?.pageNumber===p.number)draw(p.number,active.spans,'or-pdf-sentence-box')}).catch(e=>showNotice(String(e),true))}}
@@ -128,12 +193,14 @@ el('zoom-in').onclick=()=>applyZoom(zoom+.25,{mode:'manual',debounceRenderMs:0})
 el('zoom').onclick=()=>applyZoom(1,{mode:'manual',debounceRenderMs:0})
 el('fit-width').onclick=()=>applyZoom(computeFitZoom('fit-width'),{mode:'fit-width',debounceRenderMs:0});el('fit-page').onclick=()=>applyZoom(computeFitZoom('fit-page'),{mode:'fit-page',debounceRenderMs:0})
 scrollArea.addEventListener('wheel',event=>{if(!event.ctrlKey&&!event.metaKey)return;event.preventDefault();const clampedDelta=Math.max(-60,Math.min(60,event.deltaY));const factor=Math.exp(-clampedDelta*.01);applyZoom(zoom*factor,{mode:'manual',debounceRenderMs:120,anchorClientX:event.clientX,anchorClientY:event.clientY})},{passive:false})
-scrollArea.addEventListener('scroll',()=>{if(scrollFrame)return;scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;if(player.getState().status==='playing'||document.activeElement===pageInput)return;const p=visiblePage();if(p)pageInput.value=String(p.number)})},{passive:true})
+scrollArea.addEventListener('scroll',()=>{const expected=expectedScroll && Math.abs(expectedScroll.left-scrollArea.scrollLeft)<1 && Math.abs(expectedScroll.top-scrollArea.scrollTop)<1;expectedScroll=null;if(!expected && !document.hidden && scrollArea.clientWidth>0 && scrollArea.clientHeight>0){viewRevision++;scheduleView()}if(scrollFrame)return;scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;if(player.getState().status==='playing'||document.activeElement===pageInput)return;const p=visiblePage();if(p)pageInput.value=String(p.number)})},{passive:true})
 let lastWidth=scrollArea.clientWidth,lastHeight=scrollArea.clientHeight
-const resizeObserver=new ResizeObserver(()=>{const width=scrollArea.clientWidth,height=scrollArea.clientHeight;if(Math.abs(width-lastWidth)<=4&&Math.abs(height-lastHeight)<=4)return;lastWidth=width;lastHeight=height;clearTimeout(resizeTimer);if(zoomMode!=='manual')resizeTimer=setTimeout(()=>{if(zoomMode!=='manual')applyZoom(computeFitZoom(zoomMode),{mode:zoomMode,debounceRenderMs:120})},150)})
+const resizeObserver=new ResizeObserver(()=>{const width=scrollArea.clientWidth,height=scrollArea.clientHeight;if(document.hidden || width<=0 || height<=0){clearTimeout(resizeTimer);return}wakeVisibilityWaiters();if(Math.abs(width-lastWidth)<=4&&Math.abs(height-lastHeight)<=4)return;lastWidth=width;lastHeight=height;clearTimeout(resizeTimer);if(zoomMode!=='manual')resizeTimer=setTimeout(()=>{if(!document.hidden && scrollArea.clientWidth>0 && scrollArea.clientHeight>0 && zoomMode!=='manual')applyZoom(computeFitZoom(zoomMode),{mode:zoomMode,debounceRenderMs:120,internal:true})},150)})
 resizeObserver.observe(scrollArea)
-pageInput.onchange=()=>{const n=Math.max(1,Math.min(pages.length,Number(pageInput.value)||1));pageInput.value=String(n);const p=pages[n-1];if(p){void renderPage(p);p.element.scrollIntoView({behavior:'smooth',block:'start'})}}
+pageInput.onchange=()=>{viewRevision++;const n=Math.max(1,Math.min(pages.length,Number(pageInput.value)||1));pageInput.value=String(n);const p=pages[n-1];if(p){void renderPage(p);p.element.scrollIntoView({behavior:'smooth',block:'start'})}}
 document.addEventListener('keydown',event=>{const tag=(event.target as HTMLElement|null)?.tagName;if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA'||(event.target as HTMLElement|null)?.isContentEditable||(event.target as Element|null)?.closest?.('button, a'))return;if((event.metaKey||event.ctrlKey)&&!event.altKey){if(event.key==='+'||event.key==='='||event.code==='Equal'||event.code==='NumpadAdd'){event.preventDefault();applyZoom(zoom*1.15,{mode:'manual',debounceRenderMs:0})}else if(event.key==='-'||event.code==='Minus'||event.code==='NumpadSubtract'){event.preventDefault();applyZoom(zoom/1.15,{mode:'manual',debounceRenderMs:0})}else if(event.key==='0'||event.code==='Digit0'||event.code==='Numpad0'){event.preventDefault();applyZoom(computeFitZoom('fit-width'),{mode:'fit-width',debounceRenderMs:0})}return}if(event.metaKey||event.ctrlKey||event.altKey)return;if(event.code==='Space'||event.key===' '){event.preventDefault();void player.toggle()}else if(event.key==='ArrowLeft'){event.preventDefault();transport('prev')}else if(event.key==='ArrowRight'){event.preventDefault();transport('next')}else if(event.key==='Escape'){if(!popover.hidden){popover.hidden=true}else{transport('stop')}}else if(event.key==='+'||event.key==='='){event.preventDefault();applyZoom(zoom+.25,{mode:'manual',debounceRenderMs:0})}else if(event.key==='-'){event.preventDefault();applyZoom(zoom-.25,{mode:'manual',debounceRenderMs:0})}})
 document.addEventListener('mouseup',()=>{setTimeout(()=>{const sel=window.getSelection();const text=sel?.toString().trim()??'';if(!sel||!text||!sel.rangeCount){popover.hidden=true;return}const range=sel.getRangeAt(0);const index=indexFor(range.startContainer,range.startOffset);if(index<0){popover.hidden=true;return}selectedText=text;selectedIndex=index;const rect=range.getBoundingClientRect();popover.hidden=false;const popW=popover.offsetWidth,popH=popover.offsetHeight;popover.style.left=`${Math.max(8,Math.min(rect.left,window.innerWidth-popW-8))}px`;popover.style.top=`${rect.top<popH+12?rect.bottom+8:rect.top-popH-8}px`},0)})
 popover.addEventListener('mousedown',event=>event.preventDefault());el('selection-play').onclick=()=>{selectionMode=true;player.load(splitIntoSentences(normalizePdfStr(selectedText)));popover.hidden=true;window.getSelection()?.removeAllRanges();void player.play()};el('selection-from').onclick=()=>{popover.hidden=true;window.getSelection()?.removeAllRanges();fullPlayback(selectedIndex)}
-window.addEventListener('beforeunload',()=>{player.dispose();observer?.disconnect();resizeObserver.disconnect();clearTimeout(zoomTimer);clearTimeout(resizeTimer);cancelAnimationFrame(scrollFrame);for(const disposable of disposables)disposable.dispose();clearTimeout(noticeTimer);void pdf?.destroy()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushView();else wakeVisibilityWaiters()})
+window.addEventListener('pagehide',flushView)
+window.addEventListener('beforeunload',()=>{flushView();player.dispose();observer?.disconnect();resizeObserver.disconnect();clearTimeout(zoomTimer);clearTimeout(resizeTimer);cancelAnimationFrame(scrollFrame);for(const disposable of disposables)disposable.dispose();clearTimeout(noticeTimer);void pdf?.destroy()})

@@ -85,38 +85,49 @@ export class FishAudioProvider implements TtsProvider {
     const voice = (overrides?.voice || settings.fishReferenceId || '').trim()
     const speed = Math.min(2, Math.max(0.5, overrides?.speed ?? settings.speed ?? 1.0))
     const body = JSON.stringify({ text, format: 'mp3', latency: 'balanced', ...(voice ? { reference_id: voice } : {}), prosody: { speed } })
-    const init: RequestInit = {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', model: overrides?.model || settings.fishModel || 's3-pro' },
-      body,
-      signal: AbortSignal.any(signal ? [signal, AbortSignal.timeout(25000)] : [AbortSignal.timeout(25000)])
-    }
-    let response = await this.fetchFn(`${baseUrl}/v1/tts/stream/with-timestamp`, init)
-    if ([404, 405, 422].includes(response.status)) {
-      response = await this.fetchFn(`${baseUrl}/v1/tts`, init)
-      if (!response.ok) throw await fishHttpError(response, key)
-      return { audioBase64: Buffer.from(await response.arrayBuffer()).toString('base64'), mimeType: 'audio/mpeg', timings: [], provider: this.id }
-    }
-    if (!response.ok) throw await fishHttpError(response, key)
-    const parser = new FishSseParser(text)
-    if (response.body) {
-      const decoder = new TextDecoder()
-      const reader = response.body.getReader()
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+      const controller = new AbortController()
+      let timedOut = false
+      const abort = () => controller.abort()
+      signal?.addEventListener('abort', abort, { once: true })
+      const timer = setTimeout(() => { timedOut = true; controller.abort() }, 15000)
+      let retry = false
+      let httpStatus: number | null = null
       try {
-        while (true) {
-          const { done, value } = await reader.read()
-          if (done) break
-          parser.push(decoder.decode(value, { stream: true }))
+        const response = await this.fetchFn(`${baseUrl}/v1/tts`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', model: overrides?.model || settings.fishModel || 's3-pro' },
+          body, signal: controller.signal
+        })
+        httpStatus = response.status
+        if (!response.ok) {
+          retry = response.status === 429 || response.status >= 500
+          throw await fishHttpError(response, key)
         }
-        parser.push(decoder.decode())
+        const audioBase64 = Buffer.from(await response.arrayBuffer()).toString('base64')
+        if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+        return { audioBase64, mimeType: 'audio/mpeg', timings: [], provider: this.id }
       } catch (error) {
-        await reader.cancel().catch(() => {})
-        throw error
+        if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+        if (timedOut || (httpStatus === null && error instanceof TypeError)) retry = true
+        if (!retry || attempt === 1) {
+          if (timedOut) throw new Error('Fish Audio 请求超时')
+          const message = error instanceof Error ? error.message : String(error)
+          throw new Error(message.replaceAll(key, '[REDACTED]'))
+        }
       } finally {
-        reader.releaseLock()
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', abort)
       }
+      await new Promise<void>((resolve, reject) => {
+        const abort = () => { clearTimeout(timer); signal?.removeEventListener('abort', abort); reject(new DOMException('Aborted', 'AbortError')) }
+        const timer = setTimeout(() => { signal?.removeEventListener('abort', abort); resolve() }, 150)
+        signal?.addEventListener('abort', abort, { once: true })
+        if (signal?.aborted) abort()
+      })
     }
-    return { ...parser.finish(), mimeType: 'audio/mpeg', provider: this.id }
+    throw new Error('Fish Audio 请求失败')
   }
 }
 

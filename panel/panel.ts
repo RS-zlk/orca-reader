@@ -437,14 +437,14 @@ function renderTransport(): void {
 }
 
 const player = new OrcaAudioPlayer(
-  (text, overrides) =>
+  (text, overrides, signal) =>
     orca.plugin.request('tts.synthesize', {
       text,
       provider: overrides?.provider ?? state.settings.provider,
       ...(overrides?.voice ? { voice: overrides.voice } : {}),
       ...(overrides?.model ? { model: overrides.model } : {}),
       ...(overrides?.speed !== undefined ? { speed: overrides.speed } : {})
-    }),
+    }, signal ? { signal } : undefined),
   {
     onStateChange(info) {
       state.status = info.status

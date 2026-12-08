@@ -4,11 +4,14 @@ import './protocol.ts'
 import type { PlaybackStateReport, ReadingProgress } from './protocol.ts'
 import { DEFAULT_SETTINGS, type FishAudioModel, type ReaderSettings, type TtsProviderId } from './tts/types.ts'
 import { createProviderRegistry, getProvider } from './tts/index.ts'
+import { SharedRequests } from './tts/shared-requests.ts'
 import { AudioCache, buildCacheKey } from './cache/audio-cache.ts'
 import { readSystemClipboard } from './platform/clipboard.ts'
 import { readAllowedFileChunk, scanWorkspaceDocs } from './platform/workspace-docs.ts'
 import { OrcaAgentReader } from './agent/reader.ts'
+import { PdfViewStore } from './pdf-view-store.ts'
 
+const sharedSynthesis = new SharedRequests<import('./tts/types.ts').SynthesizeResult>()
 const MAX_SYNTHESIS_CHARS = 2000
 const PROGRESS_KEY_PREFIX = 'progress:'
 const STATUS_BAR_ID = 'reader-status'
@@ -98,6 +101,7 @@ function parseProgress(raw: JsonValue | null): ReadingProgress | null {
 }
 
 export default async function activate(orca: OrcaWorkerApi): Promise<void> {
+  const pdfViews = new PdfViewStore(orca.storage)
   const registry = createProviderRegistry()
   const agentReader = new OrcaAgentReader()
 
@@ -299,38 +303,26 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       baseUrl: providerId === 'fish-audio' ? settings.fishBaseUrl : providerId === 'openai-compat' ? settings.openaiBaseUrl : undefined
     })
 
-    if (!input.skipCache) {
-      try {
-        const hit = await cache.get(cacheKey)
-        if (hit) {
-          return { ...hit, cached: true }
+    return sharedSynthesis.run(cacheKey, context.signal, async upstreamSignal => {
+      if (!input.skipCache) {
+        try {
+          const hit = await cache.get(cacheKey)
+          if (upstreamSignal.aborted) throw new DOMException('Aborted', 'AbortError')
+          if (hit) return { ...hit, cached: true }
+        } catch (err) {
+          if (upstreamSignal.aborted) throw err
+          orca.log(`Cache read error: ${String(err)}`)
         }
-      } catch (err) {
-        orca.log(`Cache read error: ${String(err)}`)
       }
-    }
-
-    const provider = getProvider(registry, providerId)
-    const result = await provider.synthesize(
-      text,
-      settings,
-      { model, voice, speed },
-      context.signal
-    )
-
-    if (!input.skipCache) {
-      void cache
-        .set(cacheKey, {
-          audioBase64: result.audioBase64,
-          mimeType: result.mimeType,
-          durationSec: result.durationSec,
-          timings: result.timings,
-          provider: result.provider
-        })
-        .catch((err) => orca.log(`Cache write error: ${String(err)}`))
-    }
-
-    return { ...result, cached: false }
+      if (upstreamSignal.aborted) throw new DOMException('Aborted', 'AbortError')
+      const provider = getProvider(registry, providerId)
+      const result = await provider.synthesize(text, settings, { model, voice, speed }, upstreamSignal)
+      if (upstreamSignal.aborted) throw new DOMException('Aborted', 'AbortError')
+      if (!input.skipCache) {
+        void cache.set(cacheKey, result).catch(err => orca.log(`Cache write error: ${String(err)}`))
+      }
+      return { ...result, cached: false }
+    })
   })
 
   orca.panels.handle('tts.voices', async (input, context) => {
@@ -387,6 +379,12 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     if (!docKey) return { progress: null }
     const raw = await orca.storage.get(`${PROGRESS_KEY_PREFIX}${docKey}`)
     return { progress: parseProgress(raw) }
+  })
+
+  orca.panels.handle('pdf-view.get', async ({docKey}) => ({ view: await pdfViews.get(docKey) }))
+  orca.panels.handle('pdf-view.save', async ({docKey, view}) => {
+    await pdfViews.save(docKey, view)
+    return { ok: true as const }
   })
 
   orca.panels.handle('progress.save', async (input) => {

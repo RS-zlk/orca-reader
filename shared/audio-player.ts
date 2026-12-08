@@ -8,7 +8,7 @@ export interface PlayerCallbacks {
   onFinish?: () => void
 }
 export interface SynthesizeFn {
-  (text: string, overrides?: Overrides): Promise<SynthesizeResult>
+  (text: string, overrides?: Overrides, signal?: AbortSignal): Promise<SynthesizeResult>
 }
 type Overrides = { provider?: TtsProviderId; voice?: string; model?: string; baseUrl?: string; speed?: number }
 type AudioItem = { result: SynthesizeResult; url: string }
@@ -26,11 +26,12 @@ export class OrcaAudioPlayer {
   private end = Infinity
   private currentAudio: AudioItem | null = null
   private cache = new Map<number, AudioItem>()
-  private inFlight = new Map<number, Promise<AudioItem>>()
+  private inFlight = new Map<number, { promise: Promise<AudioItem>; controller: AbortController }>()
+  private active = 0
+  private slotWaiters: Array<{ wake: () => void; signal: AbortSignal }> = []
   private cacheGeneration = 0
   private playGeneration = 0
   private frame: number | null = null
-  private prefetchRunning = false
   private disposed = false
   private audioSeekingReady = false
 
@@ -71,7 +72,7 @@ export class OrcaAudioPlayer {
     this.cacheGeneration++
     for (const item of this.cache.values()) if (item.url !== this.currentAudio?.url) URL.revokeObjectURL(item.url)
     this.cache.clear()
-    this.inFlight.clear()
+    this.cancelRequests(() => true)
   }
   private async getAudio(index: number): Promise<AudioItem> {
     const cached = this.cache.get(index)
@@ -81,13 +82,23 @@ export class OrcaAudioPlayer {
       return cached
     }
     const existing = this.inFlight.get(index)
-    if (existing) return existing
+    if (existing) return existing.promise
     const sentence = this.sentences[index]
     if (!sentence) throw new Error('Sentence is unavailable')
     const generation = this.cacheGeneration
+    const controller = new AbortController()
     const overrides = { ...this.overrides, speed: 1.0 }
     const promise = (async () => {
-      const result = await this.synthesize(sentence.text, overrides)
+      while (this.active >= 3) {
+        await new Promise<void>(resolve => this.slotWaiters.push({ wake: resolve, signal: controller.signal }))
+        if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+      }
+      if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+      this.active++
+      let result: SynthesizeResult
+      try { result = await this.synthesize(sentence.text, overrides, controller.signal) }
+      finally { this.active--; this.wakeNextSlot(); this.prefetch() }
+      if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError')
       if (generation !== this.cacheGeneration || this.disposed) throw new Error('Audio request is stale')
       const binary = atob(result.audioBase64)
       const bytes = new Uint8Array(binary.length)
@@ -104,27 +115,32 @@ export class OrcaAudioPlayer {
       }
       return item
     })()
-    this.inFlight.set(index, promise)
+    this.inFlight.set(index, { promise, controller })
     try { return await promise } finally {
-      if (this.inFlight.get(index) === promise) this.inFlight.delete(index)
+      if (this.inFlight.get(index)?.promise === promise) this.inFlight.delete(index)
     }
   }
+  private wakeNextSlot(): void {
+    while (this.slotWaiters.length > 0) {
+      const next = this.slotWaiters.shift()!
+      next.wake()
+      if (!next.signal.aborted) break
+    }
+  }
+  private cancelRequests(predicate: (index: number) => boolean): void {
+    for (const [index, entry] of this.inFlight) {
+      if (predicate(index)) { this.inFlight.delete(index); entry.controller.abort() }
+    }
+    for (const waiter of this.slotWaiters.splice(0)) waiter.wake()
+  }
   private prefetch(): void {
-    if (this.prefetchRunning || this.disposed) return
-    this.prefetchRunning = true
-    const generation = this.cacheGeneration
-    const startingIndex = this.currentIndex
-    void (async () => {
-      try {
-        for (const index of [this.currentIndex + 1, this.currentIndex + 2]) {
-          if (generation !== this.cacheGeneration || index >= this.sentences.length) break
-          try { await this.getAudio(index) } catch { /* playback will retry */ }
-        }
-      } finally {
-        this.prefetchRunning = false
-        if (!this.disposed && this.status === 'playing' && (generation !== this.cacheGeneration || startingIndex !== this.currentIndex)) this.prefetch()
-      }
-    })()
+    if (this.disposed || (this.status !== 'loading' && this.status !== 'playing')) return
+    let future = [...this.inFlight.keys()].filter(index => index > this.currentIndex && index <= this.currentIndex + 3).length
+    for (let index = this.currentIndex + 1; index <= this.currentIndex + 3 && index < this.sentences.length && future < 2; index++) {
+      if (this.cache.has(index) || this.inFlight.has(index)) continue
+      future++
+      void this.getAudio(index).then(() => this.prefetch(), () => {})
+    }
   }
   private advance(generation: number, audio: HTMLAudioElement): void {
     if (generation !== this.playGeneration || this.audio !== audio) return
@@ -158,11 +174,12 @@ export class OrcaAudioPlayer {
     this.audioOffsetSec = offset
     this.currentAudio = null
     this.status = 'loading'
+    this.cancelRequests(i => i < index || i > index + 3)
     this.emit()
     try {
       const cacheGeneration = this.cacheGeneration
       let item: AudioItem
-      try { item = await this.getAudio(index) } catch (error) {
+      try { const pending = this.getAudio(index); this.prefetch(); item = await pending } catch (error) {
         if (cacheGeneration === this.cacheGeneration || generation !== this.playGeneration || this.disposed) throw error
         item = await this.getAudio(index)
       }
@@ -243,6 +260,7 @@ export class OrcaAudioPlayer {
     ++this.playGeneration
     this.detach()
     this.status = 'paused'
+    this.cancelRequests(() => true)
     this.emit()
   }
   async resume(): Promise<void> { if (this.status === 'paused') await this.play() }
@@ -257,6 +275,7 @@ export class OrcaAudioPlayer {
     this.audioOffsetSec = 0
     this.currentAudio = null
     this.status = 'idle'
+    this.cancelRequests(() => true)
     this.emit()
   }
   async next(): Promise<void> { await this.jumpTo(this.currentIndex + 1, true) }

@@ -28,6 +28,14 @@ export interface ReadingProgress {
   updatedAt: number
 }
 
+export interface PdfView {
+  zoomMode: 'manual' | 'fit-width' | 'fit-page'
+  zoom: number
+  viewPage: number
+  pageOffsetRatio: number
+  scrollLeftRatio: number
+}
+
 export interface WorkspaceDocItem {
   name: string
   relativePath: string
@@ -92,6 +100,14 @@ declare module 'orca' {
     }
     'progress.save': {
       input: { docKey: string; page?: number; sentenceIndex: number }
+      output: { ok: true }
+    }
+    'pdf-view.get': {
+      input: { docKey: string }
+      output: { view: PdfView | null }
+    }
+    'pdf-view.save': {
+      input: { docKey: string; view: PdfView }
       output: { ok: true }
     }
     'playback.report': {

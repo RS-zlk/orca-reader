@@ -21252,10 +21252,11 @@ var OrcaAudioPlayer = class {
   currentAudio = null;
   cache = /* @__PURE__ */ new Map();
   inFlight = /* @__PURE__ */ new Map();
+  active = 0;
+  slotWaiters = [];
   cacheGeneration = 0;
   playGeneration = 0;
   frame = null;
-  prefetchRunning = false;
   disposed = false;
   audioSeekingReady = false;
   synthesize;
@@ -21293,7 +21294,7 @@ var OrcaAudioPlayer = class {
     this.cacheGeneration++;
     for (const item of this.cache.values()) if (item.url !== this.currentAudio?.url) URL.revokeObjectURL(item.url);
     this.cache.clear();
-    this.inFlight.clear();
+    this.cancelRequests(() => true);
   }
   async getAudio(index) {
     const cached = this.cache.get(index);
@@ -21303,13 +21304,28 @@ var OrcaAudioPlayer = class {
       return cached;
     }
     const existing = this.inFlight.get(index);
-    if (existing) return existing;
+    if (existing) return existing.promise;
     const sentence = this.sentences[index];
     if (!sentence) throw new Error("Sentence is unavailable");
     const generation2 = this.cacheGeneration;
+    const controller = new AbortController();
     const overrides = { ...this.overrides, speed: 1 };
     const promise = (async () => {
-      const result = await this.synthesize(sentence.text, overrides);
+      while (this.active >= 3) {
+        await new Promise((resolve) => this.slotWaiters.push({ wake: resolve, signal: controller.signal }));
+        if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
+      }
+      if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
+      this.active++;
+      let result;
+      try {
+        result = await this.synthesize(sentence.text, overrides, controller.signal);
+      } finally {
+        this.active--;
+        this.wakeNextSlot();
+        this.prefetch();
+      }
+      if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
       if (generation2 !== this.cacheGeneration || this.disposed) throw new Error("Audio request is stale");
       const binary = atob(result.audioBase64);
       const bytes = new Uint8Array(binary.length);
@@ -21326,32 +21342,38 @@ var OrcaAudioPlayer = class {
       }
       return item;
     })();
-    this.inFlight.set(index, promise);
+    this.inFlight.set(index, { promise, controller });
     try {
       return await promise;
     } finally {
-      if (this.inFlight.get(index) === promise) this.inFlight.delete(index);
+      if (this.inFlight.get(index)?.promise === promise) this.inFlight.delete(index);
     }
   }
-  prefetch() {
-    if (this.prefetchRunning || this.disposed) return;
-    this.prefetchRunning = true;
-    const generation2 = this.cacheGeneration;
-    const startingIndex = this.currentIndex;
-    void (async () => {
-      try {
-        for (const index of [this.currentIndex + 1, this.currentIndex + 2]) {
-          if (generation2 !== this.cacheGeneration || index >= this.sentences.length) break;
-          try {
-            await this.getAudio(index);
-          } catch {
-          }
-        }
-      } finally {
-        this.prefetchRunning = false;
-        if (!this.disposed && this.status === "playing" && (generation2 !== this.cacheGeneration || startingIndex !== this.currentIndex)) this.prefetch();
+  wakeNextSlot() {
+    while (this.slotWaiters.length > 0) {
+      const next = this.slotWaiters.shift();
+      next.wake();
+      if (!next.signal.aborted) break;
+    }
+  }
+  cancelRequests(predicate) {
+    for (const [index, entry] of this.inFlight) {
+      if (predicate(index)) {
+        this.inFlight.delete(index);
+        entry.controller.abort();
       }
-    })();
+    }
+    for (const waiter of this.slotWaiters.splice(0)) waiter.wake();
+  }
+  prefetch() {
+    if (this.disposed || this.status !== "loading" && this.status !== "playing") return;
+    let future = [...this.inFlight.keys()].filter((index) => index > this.currentIndex && index <= this.currentIndex + 3).length;
+    for (let index = this.currentIndex + 1; index <= this.currentIndex + 3 && index < this.sentences.length && future < 2; index++) {
+      if (this.cache.has(index) || this.inFlight.has(index)) continue;
+      future++;
+      void this.getAudio(index).then(() => this.prefetch(), () => {
+      });
+    }
   }
   advance(generation2, audio) {
     if (generation2 !== this.playGeneration || this.audio !== audio) return;
@@ -21385,12 +21407,15 @@ var OrcaAudioPlayer = class {
     this.audioOffsetSec = offset;
     this.currentAudio = null;
     this.status = "loading";
+    this.cancelRequests((i) => i < index || i > index + 3);
     this.emit();
     try {
       const cacheGeneration = this.cacheGeneration;
       let item;
       try {
-        item = await this.getAudio(index);
+        const pending = this.getAudio(index);
+        this.prefetch();
+        item = await pending;
       } catch (error) {
         if (cacheGeneration === this.cacheGeneration || generation2 !== this.playGeneration || this.disposed) throw error;
         item = await this.getAudio(index);
@@ -21487,6 +21512,7 @@ var OrcaAudioPlayer = class {
     ++this.playGeneration;
     this.detach();
     this.status = "paused";
+    this.cancelRequests(() => true);
     this.emit();
   }
   async resume() {
@@ -21503,6 +21529,7 @@ var OrcaAudioPlayer = class {
     this.audioOffsetSec = 0;
     this.currentAudio = null;
     this.status = "idle";
+    this.cancelRequests(() => true);
     this.emit();
   }
   async next() {
@@ -21870,6 +21897,16 @@ function replaceCodeBlocks(text, skipCodeBlocks) {
   );
 }
 
+// src/pdf-view-store.ts
+var clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+function parsePdfView(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const v = value;
+  if (v.zoomMode !== "manual" && v.zoomMode !== "fit-width" && v.zoomMode !== "fit-page") return null;
+  if (![v.zoom, v.viewPage, v.pageOffsetRatio, v.scrollLeftRatio].every((n) => typeof n === "number" && Number.isFinite(n))) return null;
+  return { zoomMode: v.zoomMode, zoom: clamp(v.zoom, 0.5, 3), viewPage: Math.floor(clamp(v.viewPage, 1, 1e6)), pageOffsetRatio: clamp(v.pageOffsetRatio, 0, 1), scrollLeftRatio: clamp(v.scrollLeftRatio, 0, 1) };
+}
+
 // editor/pdf/pdf-text.ts
 var RADICAL_FALLBACK = { "\u2EC5": "\u89C1", "\u2EC6": "\u89D2", "\u2EDA": "\u9875", "\u2FA0": "\u9875", "\u2FB4": "\u9875", "\u2F42": "\u6587", "\u2ED6": "\u8F66", "\u2ECF": "\u957F", "\u2ED8": "\u9752", "\u2EE2": "\u9A6C", "\u2EE6": "\u9C7C", "\u2EE8": "\u9EA6", "\u2EED": "\u9F7F", "\u2EF3": "\u9F9F" };
 function normalizePdfChar(ch) {
@@ -22039,6 +22076,81 @@ var zoomMode = "fit-width";
 var zoomTimer;
 var resizeTimer;
 var scrollFrame = 0;
+var requestedBytes = null;
+var loadedBytes = null;
+var viewReady = false;
+var viewRevision = 0;
+var restoringView = false;
+var viewDirty = false;
+var expectedScroll = null;
+var visibilityWaiters = /* @__PURE__ */ new Set();
+function wakeVisibilityWaiters() {
+  for (const wake of visibilityWaiters) wake();
+}
+function waitForLayout(revision) {
+  if (revision !== generation || !document.hidden && scrollArea.clientWidth > 0 && scrollArea.clientHeight > 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    const wake = () => {
+      if (revision !== generation || !document.hidden && scrollArea.clientWidth > 0 && scrollArea.clientHeight > 0) {
+        visibilityWaiters.delete(wake);
+        resolve();
+      }
+    };
+    visibilityWaiters.add(wake);
+  });
+}
+var viewTimer;
+var pendingView = null;
+var clampRatio = (n) => Math.max(0, Math.min(1, n));
+function captureView() {
+  if (document.hidden || scrollArea.clientWidth <= 0 || scrollArea.clientHeight <= 0 || !pages.length) return null;
+  const area = scrollArea.getBoundingClientRect(), top = area.top + scrollArea.clientTop;
+  const p = pages.reduce((best, current) => {
+    const r = current.element.getBoundingClientRect(), d = top < r.top ? r.top - top : top > r.bottom ? top - r.bottom : 0;
+    if (!best) return current;
+    const b = best.element.getBoundingClientRect(), bd = top < b.top ? b.top - top : top > b.bottom ? top - b.bottom : 0;
+    return d < bd ? current : best;
+  }, void 0);
+  if (!p) return null;
+  const rect = p.element.getBoundingClientRect(), maxX = scrollArea.scrollWidth - scrollArea.clientWidth;
+  if (!Number.isFinite(rect.height) || rect.height <= 0 || !Number.isFinite(scrollArea.scrollTop) || !Number.isFinite(scrollArea.scrollLeft)) return null;
+  return { zoomMode, zoom, viewPage: p.number, pageOffsetRatio: clampRatio((top - rect.top) / rect.height), scrollLeftRatio: maxX > 0 ? clampRatio(scrollArea.scrollLeft / maxX) : 0 };
+}
+function flushView() {
+  clearTimeout(viewTimer);
+  viewTimer = void 0;
+  const captured = viewReady && viewDirty ? captureView() : null;
+  if (captured && docKey) pendingView = { docKey, view: captured };
+  const snapshot = pendingView;
+  pendingView = null;
+  if (snapshot) viewDirty = false;
+  if (snapshot) void orca.plugin.request("pdf-view.save", snapshot).catch(() => {
+  });
+}
+function scheduleView() {
+  viewDirty = true;
+  if (restoringView || !viewReady && viewRevision === 0) return;
+  const captured = captureView();
+  if (!captured || !docKey) return;
+  pendingView = { docKey, view: captured };
+  clearTimeout(viewTimer);
+  if (!viewReady) return;
+  viewTimer = setTimeout(() => {
+    const snapshot = pendingView;
+    pendingView = null;
+    viewTimer = void 0;
+    if (snapshot) {
+      viewDirty = false;
+      void orca.plugin.request("pdf-view.save", snapshot).catch(() => {
+      });
+    }
+  }, 250);
+}
+function sameBytes(a, b) {
+  if (!a || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
 var MAX_RENDERED_PAGES = 10;
 var clock = 0;
 var noticeTimer;
@@ -22078,13 +22190,13 @@ function setPlayIcon(button, status) {
   button.title = label;
   button.setAttribute("aria-label", label);
 }
-var player = new OrcaAudioPlayer((text, overrides) => orca.plugin.request("tts.synthesize", {
+var player = new OrcaAudioPlayer((text, overrides, signal) => orca.plugin.request("tts.synthesize", {
   text,
   ...overrides?.provider ? { provider: overrides.provider } : {},
   ...overrides?.voice ? { voice: overrides.voice } : {},
   ...overrides?.model ? { model: overrides.model } : {},
   ...typeof overrides?.speed === "number" ? { speed: overrides.speed } : {}
-}), {
+}, signal ? { signal } : void 0), {
   onStateChange: ({ status, currentIndex, total, error }) => {
     updateParagraphButtons(status, currentIndex);
     el("status").dataset.status = status;
@@ -22287,7 +22399,14 @@ function indexFor(node, offset = 0) {
   return idx >= 0 ? idx : sentences.findIndex((s) => s.pageNumber === num && s.spans.some((r) => r.itemIndex === item));
 }
 async function load(bytes) {
+  flushView();
   const revision = ++generation;
+  wakeVisibilityWaiters();
+  viewReady = false;
+  viewRevision = 0;
+  restoringView = false;
+  viewDirty = false;
+  expectedScroll = null;
   selectionMode = false;
   pageInput.value = "1";
   player.stop();
@@ -22298,6 +22417,9 @@ async function load(bytes) {
   showNotice("\u6B63\u5728\u8BFB\u53D6 PDF\u2026");
   const data = new Uint8Array(bytes.slice(0));
   docKey = docKeyForPdfBytes(data);
+  const currentKey = docKey;
+  zoomMode = "fit-width";
+  zoom = 1;
   try {
     const loaded = await __webpack_exports__getDocument({ data, isEvalSupported: false, cMapUrl: "./vendor/cmaps/", cMapPacked: true, CMapReaderFactory: TextCMapReaderFactory, useWorkerFetch: false }).promise;
     if (revision !== generation) {
@@ -22337,24 +22459,62 @@ async function load(bytes) {
       stack.append(row);
       observer.observe(element);
     }
-    if (zoomMode !== "manual" && pages.length) applyZoom(computeFitZoom(zoomMode), { mode: zoomMode, debounceRenderMs: 0 });
+    if (pages.length && viewRevision === 0 && !document.hidden && scrollArea.clientWidth > 0 && scrollArea.clientHeight > 0) applyZoom(computeFitZoom("fit-width"), { mode: "fit-width", debounceRenderMs: 0, internal: true });
     rebuildSentences();
+    loadedBytes = requestedBytes?.slice() ?? null;
     showNotice(sentences.length ? "" : "\u6CA1\u6709\u53EF\u6717\u8BFB\u7684\u6587\u672C");
-    const interactionVersion = player.getInteractionVersion();
-    const result = await orca.plugin.request("progress.get", { docKey }).catch(() => null);
-    if (revision !== generation || interactionVersion !== player.getInteractionVersion() || selectionMode || player.getState().status !== "idle") return;
+    const interactionVersion = player.getInteractionVersion(), initialViewRevision = 0;
+    const viewPromise = orca.plugin.request("pdf-view.get", { docKey: currentKey }).catch(() => null);
+    const progressPromise = orca.plugin.request("progress.get", { docKey: currentKey }).catch(() => null);
+    const viewResult = await viewPromise;
+    if (revision !== generation) return;
+    const view = parsePdfView(viewResult?.view);
+    const canRestore = () => revision === generation && viewRevision === initialViewRevision && player.getInteractionVersion() === interactionVersion && !selectionMode && player.getState().status === "idle";
+    await waitForLayout(revision);
+    if (revision !== generation) return;
+    if (!view && canRestore() && zoomMode === "fit-width") applyZoom(computeFitZoom("fit-width"), { mode: "fit-width", debounceRenderMs: 0, internal: true });
+    if (view && canRestore() && !document.hidden && scrollArea.clientWidth > 0 && scrollArea.clientHeight > 0) {
+      restoringView = true;
+      const target = pages[Math.min(pages.length, view.viewPage) - 1];
+      applyZoom(view.zoomMode === "manual" ? view.zoom : computeFitZoom(view.zoomMode, target), { mode: view.zoomMode, debounceRenderMs: 0, internal: true });
+      if (target) {
+        await renderPage(target);
+        await waitForLayout(revision);
+        if (canRestore() && !document.hidden && scrollArea.clientWidth > 0 && scrollArea.clientHeight > 0) {
+          const area = scrollArea.getBoundingClientRect(), rect = target.element.getBoundingClientRect();
+          scrollArea.scrollTop += rect.top + view.pageOffsetRatio * rect.height - (area.top + scrollArea.clientTop);
+          scrollArea.scrollLeft = view.scrollLeftRatio * Math.max(0, scrollArea.scrollWidth - scrollArea.clientWidth);
+          expectedScroll = { left: scrollArea.scrollLeft, top: scrollArea.scrollTop };
+          pageInput.value = String(target.number);
+        }
+      }
+      if (revision === generation) restoringView = false;
+    }
+    if (revision !== generation) return;
+    viewReady = true;
+    if (viewRevision !== initialViewRevision) scheduleView();
+    const result = await progressPromise;
+    if (!canRestore()) return;
     if (result?.progress && sentences.length) {
       const index = Math.max(0, Math.min(sentences.length - 1, result.progress.sentenceIndex));
       await player.jumpTo(index, false);
-      const target = pages[(result.progress.page ?? sentences[index].pageNumber) - 1];
-      if (target) {
-        await renderPage(target);
-        target.element.scrollIntoView({ block: "center" });
+      if (revision !== generation || viewRevision !== initialViewRevision) return;
+      const progressVersion = player.getInteractionVersion();
+      if (!view) {
+        const target = pages[(result.progress.page ?? sentences[index].pageNumber) - 1];
+        if (target) {
+          await renderPage(target);
+          if (revision === generation && viewRevision === initialViewRevision && player.getInteractionVersion() === progressVersion) target.element.scrollIntoView({ block: "center" });
+        }
       }
       showNotice("\u5DF2\u6062\u590D\u4E0A\u6B21\u9605\u8BFB\u4F4D\u7F6E");
     }
   } catch (e) {
-    if (revision === generation) showNotice(`PDF \u52A0\u8F7D\u5931\u8D25\uFF1A${String(e)}`, true);
+    if (revision === generation) {
+      requestedBytes = null;
+      loadedBytes = null;
+      showNotice(`PDF \u52A0\u8F7D\u5931\u8D25\uFF1A${String(e)}`, true);
+    }
   }
 }
 var disposables = [orca.on("theme", ({ colorScheme }) => {
@@ -22362,7 +22522,11 @@ var disposables = [orca.on("theme", ({ colorScheme }) => {
   document.documentElement.classList.toggle("light", colorScheme === "light");
 })];
 var documentDisposable = orca.document?.onDidChange((doc) => {
-  if (doc.content.kind === "bytes") void load(doc.content.bytes);
+  if (doc.content.kind !== "bytes") return;
+  const bytes = new Uint8Array(doc.content.bytes);
+  if (sameBytes(requestedBytes, bytes) || !requestedBytes && sameBytes(loadedBytes, bytes)) return;
+  requestedBytes = bytes.slice();
+  void load(doc.content.bytes);
 });
 if (documentDisposable) disposables.push(documentDisposable);
 void orca.plugin.request("settings.read", {}).then(({ settings }) => {
@@ -22419,13 +22583,14 @@ function visiblePage() {
     return distance < bestDistance ? p : best;
   }, void 0);
 }
-function computeFitZoom(mode) {
-  const p = visiblePage() ?? pages[0];
+function computeFitZoom(mode, target) {
+  const p = target ?? visiblePage() ?? pages[0];
   if (!p) return zoom;
   const vp = p.page.getViewport({ scale: 1 }), availW = Math.max(240, scrollArea.clientWidth - 66), availH = Math.max(240, scrollArea.clientHeight - 36);
   return Math.max(0.5, Math.min(3, mode === "fit-width" ? availW / vp.width : Math.min(availW / vp.width, availH / vp.height)));
 }
 function applyZoom(nextZoom, options = {}) {
+  if (!options.internal) viewRevision++;
   const rect = scrollArea.getBoundingClientRect(), x = (options.anchorClientX ?? rect.left + scrollArea.clientWidth / 2) - rect.left - scrollArea.clientLeft, y = (options.anchorClientY ?? rect.top + scrollArea.clientHeight / 2) - rect.top - scrollArea.clientTop;
   const anchor = pages.find((p) => {
     const r = p.element.getBoundingClientRect();
@@ -22444,6 +22609,8 @@ function applyZoom(nextZoom, options = {}) {
     scrollArea.scrollLeft += newRect.left + ratioX * newRect.width - (rect.left + scrollArea.clientLeft + x);
     scrollArea.scrollTop += newRect.top + ratioY * newRect.height - (rect.top + scrollArea.clientTop + y);
   }
+  expectedScroll = { left: scrollArea.scrollLeft, top: scrollArea.scrollTop };
+  if (!options.internal) scheduleView();
   clearTimeout(zoomTimer);
   if (oldZoom === zoom && pages.every((p) => !p.rendered || p.renderedZoom === zoom)) return;
   const rerender = () => {
@@ -22474,6 +22641,12 @@ scrollArea.addEventListener("wheel", (event) => {
   applyZoom(zoom * factor, { mode: "manual", debounceRenderMs: 120, anchorClientX: event.clientX, anchorClientY: event.clientY });
 }, { passive: false });
 scrollArea.addEventListener("scroll", () => {
+  const expected = expectedScroll && Math.abs(expectedScroll.left - scrollArea.scrollLeft) < 1 && Math.abs(expectedScroll.top - scrollArea.scrollTop) < 1;
+  expectedScroll = null;
+  if (!expected && !document.hidden && scrollArea.clientWidth > 0 && scrollArea.clientHeight > 0) {
+    viewRevision++;
+    scheduleView();
+  }
   if (scrollFrame) return;
   scrollFrame = requestAnimationFrame(() => {
     scrollFrame = 0;
@@ -22486,16 +22659,22 @@ var lastWidth = scrollArea.clientWidth;
 var lastHeight = scrollArea.clientHeight;
 var resizeObserver = new ResizeObserver(() => {
   const width = scrollArea.clientWidth, height = scrollArea.clientHeight;
+  if (document.hidden || width <= 0 || height <= 0) {
+    clearTimeout(resizeTimer);
+    return;
+  }
+  wakeVisibilityWaiters();
   if (Math.abs(width - lastWidth) <= 4 && Math.abs(height - lastHeight) <= 4) return;
   lastWidth = width;
   lastHeight = height;
   clearTimeout(resizeTimer);
   if (zoomMode !== "manual") resizeTimer = setTimeout(() => {
-    if (zoomMode !== "manual") applyZoom(computeFitZoom(zoomMode), { mode: zoomMode, debounceRenderMs: 120 });
+    if (!document.hidden && scrollArea.clientWidth > 0 && scrollArea.clientHeight > 0 && zoomMode !== "manual") applyZoom(computeFitZoom(zoomMode), { mode: zoomMode, debounceRenderMs: 120, internal: true });
   }, 150);
 });
 resizeObserver.observe(scrollArea);
 pageInput.onchange = () => {
+  viewRevision++;
   const n = Math.max(1, Math.min(pages.length, Number(pageInput.value) || 1));
   pageInput.value = String(n);
   const p = pages[n - 1];
@@ -22580,7 +22759,13 @@ el("selection-from").onclick = () => {
   window.getSelection()?.removeAllRanges();
   fullPlayback(selectedIndex);
 };
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) flushView();
+  else wakeVisibilityWaiters();
+});
+window.addEventListener("pagehide", flushView);
 window.addEventListener("beforeunload", () => {
+  flushView();
   player.dispose();
   observer?.disconnect();
   resizeObserver.disconnect();
