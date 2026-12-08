@@ -59,6 +59,10 @@ export type TransportCommand =
 
 declare module 'orca' {
   interface PluginRequests {
+    'locale.report': {
+      input: { locale: string }
+      output: { ok: true }
+    }
     'tts.synthesize': {
       input: {
         text: string

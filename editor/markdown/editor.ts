@@ -1,5 +1,7 @@
+import { applyI18nToDom, resolveLocale, t, translateExistingMessage, type Locale } from "../../shared/i18n.ts"
 import '../../src/protocol.ts'
 import { HEADPHONES, setParagraphButton } from '../../shared/paragraph-buttons.ts'
+import { setupOptionsPopover } from '../../shared/options-popover.ts'
 import { docKeyForText } from '../../shared/doc-key.ts'
 import type {
   PlaybackStateReport,
@@ -11,7 +13,7 @@ import {
   type SynthesizeRequest,
   type TtsProviderId
 } from '../../src/tts/types.ts'
-import { splitIntoSentences } from '../../src/text/splitter.ts'
+import { generatedSentenceText, splitIntoSentences, type SentenceChunk } from '../../src/text/splitter.ts'
 import {
   OrcaAudioPlayer,
   type PlayableSentence,
@@ -19,6 +21,8 @@ import {
 } from '../../shared/audio-player.ts'
 
 type DisposableLike = { dispose(): void }
+
+setupOptionsPopover(document.getElementById('or-options-toggle') as HTMLButtonElement, document.getElementById('or-options') as HTMLElement)
 
 // ---------------------------------------------------------------------------
 // DOM handles
@@ -229,15 +233,19 @@ interface SentenceMeta {
 let paragraphButtons: Array<{ button: HTMLButtonElement; start: number; end: number }> = []
 let sentences: PlayableSentence[] = []
 let sentenceElements: HTMLElement[] = []
+let codePlaceholders: Array<{ span: HTMLElement; language: string; index: number }> = []
 let headingStarts = new Map<number, number>()
 let tocEntries: Array<{ blockIndex: number; link: HTMLAnchorElement }> = []
 let activeIndex = -1
 let lastText: string | null = null
 let lastDocKey = ''
-let sourceTitle = 'Markdown 文档'
+let locale: Locale = resolveLocale('auto', orca.locale)
+let sourceTitle = t(locale, 'markdownTitle')
+let defaultSourceTitle = true
 let autoScroll = true
 let currentSettings: ReaderSettings = { ...DEFAULT_SETTINGS }
 let selectionMode = false
+let selectionSentences: SentenceChunk[] = []
 let preSelectionIndex = 0
 let selectionRaf: number | null = null
 const disposables: DisposableLike[] = []
@@ -308,7 +316,7 @@ function appendSentences(
   heading: string,
   stripMarkdown = true
 ): void {
-  const chunks = splitIntoSentences(text, { stripMarkdown, skipCodeBlocks: true })
+  const chunks = splitIntoSentences(text, { stripMarkdown, skipCodeBlocks: true, locale })
   let previous = ''
   for (const chunk of chunks) {
     if (previous && needsSpace(previous, chunk.text)) {
@@ -325,10 +333,13 @@ function appendCodePlaceholder(
   container: HTMLElement,
   text: string,
   blockIndex: number,
-  heading: string
+  heading: string,
+  language: string
 ): void {
   const span = document.createElement('span')
+  const index = sentences.length
   registerSentence(span, text, { blockIndex, heading })
+  codePlaceholders.push({ span, language, index })
   container.appendChild(span)
 }
 
@@ -342,7 +353,7 @@ function addTocEntry(blockIndex: number, label: string, targetId: string): void 
   link.className = 'or-toc-link'
   link.href = `#${targetId}`
   link.textContent = label
-  link.title = '点击跳转'
+  link.title = t(locale, 'jump')
   link.addEventListener('click', (event) => {
     event.preventDefault()
     document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -362,7 +373,8 @@ function renderDocument(rawText: string): void {
   lastText = rawText
   const blocks = parseMarkdown(rawText)
   const firstHeading = blocks.find((block): block is HeadingBlock => block.type === 'heading')
-  sourceTitle = firstHeading?.heading || 'Markdown 文档'
+  defaultSourceTitle = !firstHeading?.heading
+  sourceTitle = firstHeading?.heading || t(locale, 'markdownTitle')
   docTitle.textContent = sourceTitle
   docTitle.title = sourceTitle
   const docKey = docKeyForText(rawText)
@@ -374,6 +386,7 @@ function renderDocument(rawText: string): void {
   activeIndex = -1
   sentences = []
   sentenceElements = []
+  codePlaceholders = []
   paragraphButtons = []
   headingStarts = new Map()
   tocEntries = []
@@ -387,7 +400,7 @@ function renderDocument(rawText: string): void {
     button.type = 'button'
     button.className = 'or-paragraph-button'
     button.innerHTML = HEADPHONES
-    setParagraphButton(button, 'idle', false)
+    setParagraphButton(button, 'idle', false, locale)
     element.classList.add('or-paragraph-block')
     const gutter = document.createElement('span')
     gutter.className = 'or-md-gutter'
@@ -426,10 +439,10 @@ function renderDocument(rawText: string): void {
         const note = document.createElement('div')
         note.className = 'or-meta-text'
         const phrase = block.lang
-          ? `（此处省略一段 ${block.lang} 代码）`
-          : '（此处省略一段代码）'
+          ? t(locale, 'codeOmittedLang', { language: block.lang })
+          : t(locale, 'codeOmitted')
         const start = sentences.length
-        appendCodePlaceholder(note, phrase, blockIndex, block.heading)
+        appendCodePlaceholder(note, phrase, blockIndex, block.heading, block.lang)
         addButton(note, start)
         article.appendChild(note)
       } else {
@@ -550,15 +563,15 @@ const ICON_LOADING = `<svg width="15" height="15" viewBox="0 0 15 15" fill="none
 
 function setToggleIcon(button: HTMLButtonElement, status: PlaybackStatus): void {
   let icon = ICON_PLAY
-  let label = '播放'
+  let label = t(locale, 'play')
   if (status === 'loading') {
     icon = ICON_LOADING
-    label = '加载中…'
+    label = t(locale, 'loading')
   } else if (status === 'playing') {
     icon = ICON_PAUSE
-    label = '暂停'
+    label = t(locale, 'pause')
   } else if (status === 'paused') {
-    label = '继续'
+    label = t(locale, 'resume')
   }
   if (button.dataset.iconState !== status) {
     button.dataset.iconState = status
@@ -574,7 +587,7 @@ function updateTransport(state: {
   total: number
   error?: string
 }): void {
-  for (const item of paragraphButtons) setParagraphButton(item.button, state.status, !selectionMode && state.currentIndex >= item.start && state.currentIndex <= item.end)
+  for (const item of paragraphButtons) setParagraphButton(item.button, state.status, !selectionMode && state.currentIndex >= item.start && state.currentIndex <= item.end, locale)
   statusDot.dataset.status = state.status
   setToggleIcon(toggleBtn, state.status)
   progressText.textContent = `${state.total > 0 ? state.currentIndex + 1 : 0} / ${state.total}`
@@ -617,11 +630,36 @@ const player = new OrcaAudioPlayer(synth, {
 
 function applySettings(settings: ReaderSettings): void {
   const skipChanged = settings.skipCodeBlocks !== currentSettings.skipCodeBlocks
+  const speedChanged = settings.speed !== currentSettings.speed
+  const previousLocale = locale
+  locale = resolveLocale(settings.language, orca.locale)
+  progressText.title = translateExistingMessage(progressText.title, previousLocale, locale)
+  document.documentElement.lang = locale
+  applyI18nToDom(locale)
+  if (defaultSourceTitle) { sourceTitle = t(locale, 'markdownTitle'); docTitle.textContent = sourceTitle; docTitle.title = sourceTitle }
+  for (const entry of tocEntries) entry.link.title = t(locale, 'jump')
+  for (const item of codePlaceholders) {
+    const text = item.language ? t(locale, 'codeOmittedLang', { language: item.language }) : t(locale, 'codeOmitted')
+    if (!selectionMode) player.updateSentenceText(item.index, text)
+    const sentence = sentences[item.index]
+    if (sentence) sentence.text = text
+    item.span.textContent = text
+  }
+  if (selectionMode) selectionSentences.forEach((sentence, index) => {
+    if (!sentence.generatedCodeParts) return
+    const text = generatedSentenceText(sentence.generatedCodeParts, locale)
+    player.updateSentenceText(index, text)
+    sentence.text = text
+  })
+  const playback = player.getState()
+  setToggleIcon(toggleBtn, playback.status)
+  if (playback.status !== 'idle') report(playback.status, playback.currentIndex, playback.total)
+  for (const item of paragraphButtons) setParagraphButton(item.button, playback.status, !selectionMode && playback.currentIndex >= item.start && playback.currentIndex <= item.end, locale)
   currentSettings = settings
   speedSelect.value = normalizeSpeedOption(settings.speed)
   providerSelect.value = settings.provider
   skipCodeToggle.checked = settings.skipCodeBlocks
-  player.setSpeed(settings.speed)
+  if (speedChanged) player.setSpeed(settings.speed)
   player.setProviderOverrides({ ...resolveProviderOverrides(settings), speed: settings.speed })
   if (skipChanged && lastText !== null) renderDocument(lastText)
 }
@@ -792,13 +830,10 @@ speakSelectionBtn.addEventListener('click', () => {
   if (!text) return
   const chunks = splitIntoSentences(text, {
     maxChars: 260,
-    skipCodeBlocks: currentSettings.skipCodeBlocks
+    skipCodeBlocks: currentSettings.skipCodeBlocks, locale
   })
   if (chunks.length === 0) return
-  const selectionSentences: PlayableSentence[] = chunks.map((chunk, id) => ({
-    id,
-    text: chunk.text
-  }))
+  selectionSentences = chunks
   if (!selectionMode) {
     preSelectionIndex = activeIndex >= 0 ? activeIndex : player.getState().currentIndex
   }
@@ -834,6 +869,7 @@ window.addEventListener('beforeunload', () => {
 // ---------------------------------------------------------------------------
 
 async function init(): Promise<void> {
+  void orca.plugin.request('locale.report', { locale: orca.locale || (typeof navigator !== 'undefined' ? navigator.language : '') }).catch(() => {})
   disposables.push(orca.on('theme', ({ colorScheme }) => applyTheme(colorScheme)))
 
   disposables.push(
@@ -863,7 +899,7 @@ async function init(): Promise<void> {
     const { settings } = await orca.plugin.request('settings.read', {})
     applySettings(settings)
   } catch {
-    // Worker settings are optional; DEFAULT_SETTINGS is already applied.
+    applySettings(DEFAULT_SETTINGS)
   }
 
   const documentDisposable = orca.document?.onDidChange((doc) => {

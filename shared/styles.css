@@ -14,7 +14,8 @@
   --or-pdf-sentence-bg: rgba(245, 158, 11, 0.22);
   --or-pdf-blend: normal;
   --or-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
-  --or-radius: var(--orca-radius, 8px);
+  --or-radius: 10px;
+  --or-elevated: color-mix(in srgb, var(--or-surface) 90%, var(--or-fg) 10%);
   --or-font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
   --or-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
@@ -70,7 +71,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .or-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   height: 28px; padding: 0 10px;
-  border: 1px solid var(--or-border); border-radius: 6px;
+  border: 1px solid var(--or-border); border-radius: 7px;
   background: var(--or-surface); font-size: 12px; font-weight: 500;
   cursor: pointer; white-space: nowrap;
   transition: background-color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
@@ -83,13 +84,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .or-btn-ghost { background: transparent; border-color: transparent; }
 
 .or-input, .or-select, .or-textarea {
-  width: 100%; border: 1px solid var(--or-border); border-radius: 6px;
+  width: 100%; border: 1px solid var(--or-border); border-radius: 7px;
   background: var(--or-bg); padding: 6px 9px; font-size: 12.5px;
   transition: border-color 0.14s ease;
 }
 .or-select { width: auto; height: 28px; padding: 0 8px; font-size: 12px; }
 .or-textarea { min-height: 96px; resize: vertical; line-height: 1.6; }
-.or-input:focus, .or-select:focus, .or-textarea:focus { border-color: var(--or-accent); outline: none; }
+.or-input:focus, .or-select:focus, .or-textarea:focus { border-color: var(--or-accent); }
+.or-input:focus-visible, .or-select:focus-visible, .or-textarea:focus-visible { outline: 2px solid var(--or-accent); outline-offset: 2px; }
 .or-range { accent-color: var(--or-accent); cursor: pointer; }
 
 .or-badge {
@@ -110,7 +112,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
   padding: 8px 12px;
   background: color-mix(in srgb, var(--or-bg) 90%, transparent);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(16px) saturate(160%);
   border-bottom: 1px solid var(--or-border);
 }
 .or-toolbar-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -125,19 +127,28 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .or-toolbar.or-toolbar-compact {
   padding: 4px 8px; gap: 6px;
   flex-wrap: nowrap; justify-content: flex-start;
-  overflow-x: auto; scrollbar-width: none;
+  overflow: visible; scrollbar-width: none;
 }
 .or-toolbar.or-toolbar-compact::-webkit-scrollbar { display: none; }
 .or-toolbar-compact .or-toolbar-group { flex-shrink: 0; gap: 4px; }
 .or-toolbar-compact .or-btn,
 .or-toolbar-compact .or-select,
-.or-toolbar-compact .or-input { height: 24px; font-size: 12px; }
+.or-toolbar-compact .or-input { height: 26px; font-size: 12px; }
 .or-toolbar-compact .or-btn { padding: 0 8px; }
-.or-toolbar-compact .or-btn-icon { width: 24px; padding: 0; }
+.or-toolbar-compact .or-btn-icon { width: 26px; min-width: 26px; padding: 0; }
 .or-toolbar-compact .or-select { padding: 0 6px; }
 .or-toolbar-compact .or-input { padding: 0 6px; }
 .or-toolbar-compact .or-transport-title { max-width: 180px; }
 .or-toolbar-compact .or-checkbox-label { gap: 4px; color: var(--or-muted); }
+.or-reader-toolbar { position: relative; display: grid !important; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); overflow: visible !important; }
+.or-reader-toolbar > .or-toolbar-group { min-width: 0; }
+.or-reader-toolbar > .or-toolbar-group:last-child { justify-content: flex-end; }
+.or-reader-toolbar .or-transport-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.or-options-popover { position: absolute; z-index: 80; right: 8px; top: calc(100% + 4px); display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 190px; max-width: min(280px, calc(100vw - 16px)); max-height: calc(100vh - 60px); overflow-y: auto; padding: 10px; border: 1px solid var(--or-border); border-radius: 10px; background: var(--or-elevated); box-shadow: var(--or-shadow); }
+.or-options-popover label { min-height: 26px; display: flex; align-items: center; gap: 7px; white-space: normal; }
+.or-options-popover .or-select { width: 100%; }
+.or-options-popover .or-fit-btn { height: 28px; text-align: left; justify-content: flex-start; }
+@media (max-width: 520px) { .or-reader-toolbar { display: flex !important; flex-wrap: wrap !important; justify-content: space-between !important; } .or-reader-toolbar > .or-toolbar-group:first-child { flex: 1 1 100%; } }
 
 /* OpenReader Sentence Highlights */
 .or-sentence { border-radius: 4px; cursor: pointer; transition: background-color 0.16s ease, color 0.16s ease; }
@@ -216,6 +227,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .or-reader-shell { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
 .or-reader-workspace { display: flex; flex: 1; min-height: 0; overflow: hidden; }
 .or-reader-scroll { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding: 20px 24px 72px; }
+html.dark .or-pdf-pages { background: transparent; }
+html.dark #scroll-area { background: color-mix(in srgb, var(--or-bg) 90%, var(--or-surface)); }
 .or-toc-sidebar {
   width: clamp(160px, 22vw, 220px); flex-shrink: 0; border-right: 1px solid var(--or-border);
   background: var(--or-surface); overflow-y: auto; padding: 12px;
@@ -284,6 +297,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
     transition-duration: 0.01ms !important;
   }
 }
+@media (prefers-reduced-transparency: reduce) { .or-toolbar { background: var(--or-surface); backdrop-filter: none; } }
+@media (prefers-contrast: more), (forced-colors: active) { .or-btn, .or-input, .or-select, .or-options-popover { outline: 1px solid currentColor; } }
 
 .or-pdf-page-row { display:flex; align-items:flex-start; }
 .or-pdf-gutter { width:30px; flex:none; position:relative; pointer-events:none; }

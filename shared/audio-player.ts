@@ -27,6 +27,7 @@ export class OrcaAudioPlayer {
   private currentAudio: AudioItem | null = null
   private cache = new Map<number, AudioItem>()
   private inFlight = new Map<number, { promise: Promise<AudioItem>; controller: AbortController }>()
+  private deferredPrefetch = new Set<number>()
   private active = 0
   private slotWaiters: Array<{ wake: () => void; signal: AbortSignal }> = []
   private cacheGeneration = 0
@@ -85,6 +86,7 @@ export class OrcaAudioPlayer {
     if (existing) return existing.promise
     const sentence = this.sentences[index]
     if (!sentence) throw new Error('Sentence is unavailable')
+    const requestedText = sentence.text
     const generation = this.cacheGeneration
     const controller = new AbortController()
     const overrides = { ...this.overrides, speed: 1.0 }
@@ -96,8 +98,8 @@ export class OrcaAudioPlayer {
       if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError')
       this.active++
       let result: SynthesizeResult
-      try { result = await this.synthesize(sentence.text, overrides, controller.signal) }
-      finally { this.active--; this.wakeNextSlot(); this.prefetch() }
+      try { result = await this.synthesize(requestedText, overrides, controller.signal) }
+      finally { this.active--; this.wakeNextSlot(); if (!controller.signal.aborted) this.prefetch() }
       if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError')
       if (generation !== this.cacheGeneration || this.disposed) throw new Error('Audio request is stale')
       const binary = atob(result.audioBase64)
@@ -106,7 +108,7 @@ export class OrcaAudioPlayer {
       if (generation !== this.cacheGeneration || this.disposed) throw new Error('Audio request is stale')
       const url = URL.createObjectURL(new Blob([bytes], { type: result.mimeType || 'audio/mpeg' }))
       const item = { result, url }
-      this.cache.set(index, item)
+      if (sentence.text === requestedText) this.cache.set(index, item)
       while (this.cache.size > 20) {
         const oldest = this.cache.keys().next().value!
         const evicted = this.cache.get(oldest)!
@@ -137,7 +139,7 @@ export class OrcaAudioPlayer {
     if (this.disposed || (this.status !== 'loading' && this.status !== 'playing')) return
     let future = [...this.inFlight.keys()].filter(index => index > this.currentIndex && index <= this.currentIndex + 3).length
     for (let index = this.currentIndex + 1; index <= this.currentIndex + 3 && index < this.sentences.length && future < 2; index++) {
-      if (this.cache.has(index) || this.inFlight.has(index)) continue
+      if (this.cache.has(index) || this.inFlight.has(index) || this.deferredPrefetch.has(index)) continue
       future++
       void this.getAudio(index).then(() => this.prefetch(), () => {})
     }
@@ -168,6 +170,7 @@ export class OrcaAudioPlayer {
     if (generation === this.playGeneration && this.status === 'playing') this.frame = requestAnimationFrame(() => this.tick(generation))
   }
   private async start(index: number, offset: number): Promise<void> {
+    this.deferredPrefetch.delete(index)
     const generation = ++this.playGeneration
     this.detach()
     this.currentIndex = index
@@ -242,12 +245,30 @@ export class OrcaAudioPlayer {
     ++this.playGeneration
     this.detach()
     this.invalidateCache()
+    this.deferredPrefetch.clear()
     this.sentences = sentences.slice()
     this.currentIndex = Math.max(0, Math.min(this.sentences.length - 1, Math.floor(startIndex) || 0))
     this.audioOffsetSec = 0
     this.currentAudio = null
     this.status = 'idle'
     this.emit()
+  }
+  /** Change one generated queue item without interrupting current playback. */
+  updateSentenceText(index: number, text: string): void {
+    const sentence = this.sentences[index]
+    if (!sentence || sentence.text === text) return
+    sentence.text = text
+    const cached = this.cache.get(index)
+    if (cached) {
+      this.cache.delete(index)
+      if (cached.url !== this.currentAudio?.url) URL.revokeObjectURL(cached.url)
+    }
+    const currentIsActive = index === this.currentIndex && this.status !== 'idle'
+    if (!currentIsActive) {
+      this.cancelRequests(candidate => candidate === index)
+      // Do not start a new synthesis merely because a UI setting changed.
+      this.deferredPrefetch.add(index)
+    }
   }
   async play(fromIndex?: number): Promise<void> {
     if (!this.sentences.length || this.disposed) return

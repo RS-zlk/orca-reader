@@ -1,4 +1,5 @@
 import { TextCMapReaderFactory } from '../shared/pdf-cmaps.ts'
+import { applyI18nToDom, resolveLocale, t, translateExistingMessage, type Locale, type LanguageSetting, type MessageKey } from '../shared/i18n.ts'
 import { docKeyForPdfBytes, docKeyForText } from '../shared/doc-key.ts'
 import '../src/protocol.ts'
 import type {
@@ -17,13 +18,14 @@ import {
   type VoiceOption
 } from '../src/tts/types.ts'
 import {
-  cleanMarkdownForSpeech,
+  generatedSentenceText,
   splitIntoSentences,
   type SentenceChunk
 } from '../src/text/splitter.ts'
 import { OrcaAudioPlayer, type PlayableSentence } from '../shared/audio-player.ts'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = '../editor/pdf/vendor/pdf.worker.min.mjs'
+let locale: Locale = resolveLocale('auto', orca.locale)
 
 type TabId = 'docs' | 'text' | 'agent' | 'settings'
 type QueueOwner = 'text' | 'docs'
@@ -32,6 +34,8 @@ type ToastTone = 'info' | 'success' | 'error'
 
 interface DocSentence extends PlayableSentence {
   page?: number
+  isCodePlaceholder?: boolean
+  generatedCodeParts?: SentenceChunk['generatedCodeParts']
 }
 
 interface LoadedDocument {
@@ -57,12 +61,12 @@ const ICON_LOADING =
 const SUPPORTED_DOC_EXTS = new Set<DocExt>(['.pdf', '.md', '.markdown', '.mdx', '.txt'])
 
 const BUILTIN_EDGE_VOICES: VoiceOption[] = [
-  { id: 'zh-CN-XiaoxiaoNeural', name: '晓晓 (女声 · 中文普通话)', locale: 'zh-CN', provider: 'edge-tts' },
-  { id: 'zh-CN-YunxiNeural', name: '云希 (男声 · 中文普通话)', locale: 'zh-CN', provider: 'edge-tts' },
-  { id: 'zh-CN-XiaoyiNeural', name: '晓伊 (女声 · 中文普通话)', locale: 'zh-CN', provider: 'edge-tts' },
-  { id: 'zh-CN-YunjianNeural', name: '云健 (男声 · 中文普通话)', locale: 'zh-CN', provider: 'edge-tts' },
-  { id: 'zh-HK-HiuGaaiNeural', name: '曉佳 (女聲 · 粵語)', locale: 'zh-HK', provider: 'edge-tts' },
-  { id: 'zh-TW-HsiaoChenNeural', name: '曉臻 (女聲 · 國語)', locale: 'zh-TW', provider: 'edge-tts' },
+  { id: 'zh-CN-XiaoxiaoNeural', name: t(locale, 'dynamic_025d2da94450'), locale: 'zh-CN', provider: 'edge-tts' },
+  { id: 'zh-CN-YunxiNeural', name: t(locale, 'dynamic_305d0b587a9a'), locale: 'zh-CN', provider: 'edge-tts' },
+  { id: 'zh-CN-XiaoyiNeural', name: t(locale, 'dynamic_0e34facb082d'), locale: 'zh-CN', provider: 'edge-tts' },
+  { id: 'zh-CN-YunjianNeural', name: t(locale, 'dynamic_e6b9ab455190'), locale: 'zh-CN', provider: 'edge-tts' },
+  { id: 'zh-HK-HiuGaaiNeural', name: t(locale, 'dynamic_7189e1250e6c'), locale: 'zh-HK', provider: 'edge-tts' },
+  { id: 'zh-TW-HsiaoChenNeural', name: t(locale, 'dynamic_8f61640f8ee7'), locale: 'zh-TW', provider: 'edge-tts' },
   { id: 'en-US-AriaNeural', name: 'Aria (Female · en-US)', locale: 'en-US', provider: 'edge-tts' },
   { id: 'en-US-GuyNeural', name: 'Guy (Male · en-US)', locale: 'en-US', provider: 'edge-tts' }
 ]
@@ -80,7 +84,7 @@ function byId<T extends HTMLElement>(id: string): T {
 function formatError(err: unknown): string {
   if (err instanceof Error && err.message.trim()) return err.message
   if (typeof err === 'string' && err.trim()) return err
-  return '操作失败，请稍后重试'
+  return t(locale, 'dynamic_891d3990d9f8')
 }
 
 function formatBytes(bytes: number): string {
@@ -93,9 +97,9 @@ function formatBytes(bytes: number): string {
 function formatRelativeTime(ts: number): string {
   if (!Number.isFinite(ts) || ts <= 0) return ''
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000))
-  if (diffSec < 60) return '刚刚'
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分钟前`
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} 小时前`
+  if (diffSec < 60) return t(locale, 'dynamic_9e636642d6d4')
+  if (diffSec < 3600) return t(locale, 'dynamic_c3ff66f19f15', { n: Math.floor(diffSec / 60) })
+  if (diffSec < 86400) return t(locale, 'dynamic_ed24b63e968e', { n: Math.floor(diffSec / 3600) })
   const d = new Date(ts)
   const month = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
@@ -130,6 +134,8 @@ function applyTheme(colorScheme: 'light' | 'dark'): void {
 const statusDot = byId<HTMLSpanElement>('status-dot')
 const sourceTitleEl = byId<HTMLSpanElement>('source-title')
 const sentenceProgressEl = byId<HTMLSpanElement>('sentence-progress')
+const playbackStatusEl = byId<HTMLSpanElement>('playback-status')
+const readingProgress = byId<HTMLProgressElement>('reading-progress')
 
 const btnPrev = byId<HTMLButtonElement>('btn-prev')
 const btnToggle = byId<HTMLButtonElement>('btn-toggle')
@@ -181,6 +187,7 @@ const agentListEl = byId<HTMLDivElement>('agent-list')
 
 // Tab 3: Settings
 const settingsForm = byId<HTMLFormElement>('settings-form')
+const settingLanguage = byId<HTMLSelectElement>('setting-language')
 const settingProvider = byId<HTMLSelectElement>('setting-provider')
 const settingSkipCode = byId<HTMLInputElement>('setting-skip-code')
 const settingFilterPdf = byId<HTMLInputElement>('setting-filter-pdf')
@@ -216,6 +223,8 @@ const state: {
   settings: ReaderSettings
   textSentences: SentenceChunk[]
   textSourceTitle: string
+  textSourceKey: MessageKey | null
+  textSourceParams: Record<string, string | number>
   textCurrentIndex: number
   textRawSource: string | null
   textCleanMarkdown: boolean
@@ -235,7 +244,9 @@ const state: {
   activeOwner: 'text',
   settings: { ...DEFAULT_SETTINGS },
   textSentences: [],
-  textSourceTitle: '未加载内容',
+  textSourceTitle: t(locale, 'dynamic_cc8c3423f29f'),
+  textSourceKey: 'dynamic_cc8c3423f29f',
+  textSourceParams: {},
   textCurrentIndex: 0,
   textRawSource: null,
   textCleanMarkdown: false,
@@ -303,7 +314,7 @@ function getActiveSentences(): PlayableSentence[] {
 }
 
 function getActiveTitle(): string {
-  return state.activeOwner === 'docs' ? (state.doc?.name ?? '文档伴读') : state.textSourceTitle
+  return state.activeOwner === 'docs' ? (state.doc?.name ?? t(locale, 'dynamic_55730293c357')) : state.textSourceTitle
 }
 
 function getActiveIndex(): number {
@@ -403,23 +414,29 @@ function renderTransport(): void {
   sourceTitleEl.textContent = sourceTitle
   sourceTitleEl.title = sourceTitle
   sentenceProgressEl.textContent = total > 0 ? `${current + 1}/${total}` : '0/0'
+  const statusKey = state.status === 'playing' ? 'statusPlaying' : state.status === 'loading' ? 'statusLoadingLabel' : state.status === 'paused' ? 'statusPausedLabel' : 'statusIdle'
+  const statusLabel = t(locale, statusKey)
+  playbackStatusEl.textContent = statusLabel
+  readingProgress.max = Math.max(1, total)
+  readingProgress.value = total ? current + 1 : 0
+  readingProgress.setAttribute('aria-valuetext', t(locale, 'progressValue', { current: total ? current + 1 : 0, total, status: statusLabel }))
 
   let iconKey: 'play' | 'pause' | 'loading' = 'play'
-  let toggleLabel = '播放'
-  let toggleTitle = '播放 (Space)'
+  let toggleLabel = t(locale, 'dynamic_21925350deba')
+  let toggleTitle = t(locale, 'dynamic_304cf3563191')
 
   if (state.status === 'loading') {
     iconKey = 'loading'
-    toggleLabel = '加载中…'
-    toggleTitle = '加载中…'
+    toggleLabel = t(locale, 'dynamic_300ee3dee4dc')
+    toggleTitle = t(locale, 'dynamic_300ee3dee4dc')
   } else if (state.status === 'playing') {
     iconKey = 'pause'
-    toggleLabel = '暂停'
-    toggleTitle = '暂停 (Space)'
+    toggleLabel = t(locale, 'dynamic_130448bce675')
+    toggleTitle = t(locale, 'dynamic_92260842fc9a')
   } else if (state.status === 'paused') {
     iconKey = 'play'
-    toggleLabel = '继续'
-    toggleTitle = '继续 (Space)'
+    toggleLabel = t(locale, 'dynamic_1fc1afc5c55e')
+    toggleTitle = t(locale, 'dynamic_10c984e71573')
   }
 
   if (btnToggle.dataset.iconState !== iconKey) {
@@ -460,7 +477,7 @@ const player = new OrcaAudioPlayer(
           /NotAllowedError|NotSupportedError|Unable to load audio|autoplay|\bplay\b/i.test(
             info.error
           )
-        showToast(`${isPlaybackError ? '播放失败：' : 'TTS 合成失败：'}${info.error}`, 'error', 7000)
+        showToast(t(locale, isPlaybackError ? 'playbackFailed' : 'synthesisFailed', { error: info.error }), 'error', 7000)
       }
     },
     onSentenceStart(index) {
@@ -491,14 +508,14 @@ function renderSentenceList(): void {
   sentenceListEl.innerHTML = ''
 
   const count = state.textSentences.length
-  queueCountEl.textContent = `${count} 句`
+  queueCountEl.textContent = t(locale, 'dynamic_f35a0d32a47c', { count: count })
   queueLabelEl.textContent =
-    count > 0 ? `${state.textSourceTitle}（点击任意句跳转）` : '朗读队列（点击任意句跳转）'
+    count > 0 ? t(locale, 'dynamic_2d95bd2bfb96', { title: state.textSourceTitle }) : t(locale, 'dynamic_a44598f11874')
 
   if (count === 0) {
     const empty = document.createElement('div')
     empty.className = 'or-empty'
-    empty.textContent = '暂无朗读内容。粘贴文本、读取剪贴板，或在 Agent 回复中点击「朗读」。'
+    empty.textContent = t(locale, 'dynamic_8a9e7d431f6f')
     sentenceListEl.appendChild(empty)
     return
   }
@@ -561,6 +578,8 @@ function loadTextIntoPlayer(
   rawText: string,
   options: {
     title: string
+    titleKey?: MessageKey
+    titleParams?: Record<string, string | number>
     cleanMarkdown?: boolean
     autoPlay?: boolean
     updateTextarea?: boolean
@@ -573,30 +592,28 @@ function loadTextIntoPlayer(
 
   const trimmed = rawText.trim()
   if (!trimmed) {
-    showToast('请输入或粘贴要朗读的文本', 'info')
+    showToast(t(locale, 'dynamic_2e9808693d20'), 'info')
     renderTransport()
     return false
   }
 
   const skipCodeBlocks = state.settings.skipCodeBlocks
-  const processed = options.cleanMarkdown
-    ? cleanMarkdownForSpeech(rawText, { skipCodeBlocks })
-    : rawText
-
-  const chunks = splitIntoSentences(processed, {
+  const chunks = splitIntoSentences(rawText, {
     maxChars: 260,
-    skipCodeBlocks
+    skipCodeBlocks, locale, stripMarkdown: options.cleanMarkdown
   })
 
   if (chunks.length === 0) {
-    showToast('当前内容清洗后没有可朗读的文本', 'info')
+    showToast(t(locale, 'dynamic_133ddb234aaf'), 'info')
     renderTransport()
     return false
   }
 
   state.activeOwner = 'text'
   state.textSentences = chunks
-  state.textSourceTitle = options.title || '自选文本'
+  state.textSourceTitle = options.title || t(locale, 'dynamic_9554b98200c5')
+  state.textSourceKey = options.titleKey ?? null
+  state.textSourceParams = options.titleParams ?? {}
   state.textCurrentIndex = 0
   state.textRawSource = rawText
   state.textCleanMarkdown = Boolean(options.cleanMarkdown)
@@ -662,7 +679,7 @@ function syncDocPickerVisibility(): void {
   const hasDoc = state.doc !== null
   const collapsed = hasDoc && state.docPickerCollapsed
   docPickerCard.hidden = collapsed
-  btnToggleDocPicker.textContent = collapsed ? '切换文档' : '收起列表'
+  btnToggleDocPicker.textContent = collapsed ? t(locale, 'dynamic_09f1bbedf369') : t(locale, 'dynamic_7630f8d4b78f')
 }
 
 function syncDocPageSelect(page?: number): void {
@@ -675,17 +692,17 @@ function syncDocPageSelect(page?: number): void {
 
 function updateDocProgressMeta(restoredHint = false): void {
   if (!state.doc) {
-    docProgressMetaEl.textContent = '0 句'
+    docProgressMetaEl.textContent = t(locale, 'dynamic_f5dad9abbbc9')
     return
   }
   const total = state.doc.sentences.length
   if (total === 0) {
-    docProgressMetaEl.textContent = '0 句'
+    docProgressMetaEl.textContent = t(locale, 'dynamic_f5dad9abbbc9')
     return
   }
   const pos = Math.min(total - 1, Math.max(0, state.doc.currentIndex))
-  const suffix = restoredHint ? '（已恢复上次位置）' : ''
-  docProgressMetaEl.textContent = `${pos + 1} / ${total} 句${suffix}`
+  const suffix = restoredHint ? t(locale, 'dynamic_5e588970680c') : ''
+  docProgressMetaEl.textContent = t(locale, 'dynamic_bc556b77bb45', { pos: pos + 1, total: total, suffix: suffix })
 }
 
 function buildTextDocSentences(
@@ -693,15 +710,14 @@ function buildTextDocSentences(
   isMarkdown: boolean,
   skipCodeBlocks: boolean
 ): DocSentence[] {
-  const processed = isMarkdown
-    ? cleanMarkdownForSpeech(rawText, { skipCodeBlocks })
-    : rawText
-  return splitIntoSentences(processed, {
+  return splitIntoSentences(rawText, {
     maxChars: 260,
-    skipCodeBlocks
+    skipCodeBlocks, locale, stripMarkdown: isMarkdown
   }).map((chunk, id) => ({
     id,
-    text: chunk.text
+    text: chunk.text,
+    isCodePlaceholder: chunk.isCodePlaceholder,
+    generatedCodeParts: chunk.generatedCodeParts
   }))
 }
 
@@ -757,10 +773,10 @@ function renderDocReader(restoredHint = false): void {
     for (let p = 1; p <= doc.numPages; p++) {
       const opt = document.createElement('option')
       opt.value = String(p)
-      opt.textContent = doc.pageStartIndices.has(p) ? String(p) : `${p} (无文本)`
+      opt.textContent = doc.pageStartIndices.has(p) ? String(p) : t(locale, 'dynamic_6130384c260e', { page: p })
       docPageSelect.appendChild(opt)
     }
-    docPageTotalEl.textContent = `/ ${doc.numPages} 页`
+    docPageTotalEl.textContent = t(locale, 'dynamic_ffd611cf7c1b', { pages: doc.numPages })
     const currentPage = doc.sentences[doc.currentIndex]?.page ?? 1
     syncDocPageSelect(currentPage)
   } else {
@@ -774,8 +790,8 @@ function renderDocReader(restoredHint = false): void {
     empty.className = 'or-empty'
     empty.textContent =
       doc.kind === 'pdf'
-        ? '未能从该 PDF 提取到可朗读文本（可能是扫描版图片 PDF）。'
-        : '该文档清洗后没有可朗读的文本。'
+        ? t(locale, 'dynamic_f7a8830294a6')
+        : t(locale, 'dynamic_c5800580a7b7')
     docSentenceListEl.appendChild(empty)
     return
   }
@@ -842,8 +858,8 @@ function renderWorkspaceDocs(): void {
     const empty = document.createElement('div')
     empty.className = 'or-empty'
     empty.textContent = state.workspaceName
-      ? `工作区「${state.workspaceName}」暂无 .pdf / .md / .txt 文档，可直接点击上方选择本地文件或拖拽打开。`
-      : '未检测到本地工作区，请点击上方按钮选择本地 PDF / MD 文件或直接拖拽到此处。'
+      ? t(locale, 'dynamic_53127ce6e91d', { workspace: state.workspaceName })
+      : t(locale, 'dynamic_3d2a16634a87')
     workspaceDocsListEl.appendChild(empty)
     return
   }
@@ -910,7 +926,7 @@ async function refreshWorkspaceDocs(): Promise<void> {
     workspaceDocsListEl.innerHTML = ''
     const empty = document.createElement('div')
     empty.className = 'or-empty'
-    empty.textContent = `扫描工作区文档失败：${formatError(err)}`
+    empty.textContent = t(locale, 'dynamic_203332236353', { error: formatError(err) })
     workspaceDocsListEl.appendChild(empty)
   } finally {
     btnRefreshDocs.disabled = false
@@ -973,7 +989,7 @@ async function loadDocumentFromBytes(
   docActiveNameEl.title = name
   docPageJumpEl.hidden = true
   docSentenceListEl.innerHTML = ''
-  setDocLoadingStatus(kind === 'pdf' ? '正在打开 PDF…' : '正在解析文档…')
+  setDocLoadingStatus(kind === 'pdf' ? t(locale, 'dynamic_0e33744ad93c') : t(locale, 'dynamic_01fdcad378e2'))
 
   let numPages = 0
   let sentences: DocSentence[] = []
@@ -1003,7 +1019,7 @@ async function loadDocumentFromBytes(
           rawPdfPages = []
           for (let n = 1; n <= pdf.numPages; n++) {
             if (rev !== docLoadGeneration) return
-            setDocLoadingStatus(`正在解析 PDF 第 ${n} / ${pdf.numPages} 页…`)
+            setDocLoadingStatus(t(locale, 'dynamic_5743492a2972', { page: n, pages: pdf.numPages }))
             const page = await pdf.getPage(n)
             rawPdfPages.push(await readRawPdfPage(page, n))
           }
@@ -1053,7 +1069,7 @@ async function loadDocumentFromBytes(
       }
       renderDocReader(false)
       renderTransport()
-      showToast('未能从该文档提取到可朗读文本', 'info')
+      showToast(t(locale, 'dynamic_18f06e1568cb'), 'info')
       return
     }
 
@@ -1087,13 +1103,13 @@ async function loadDocumentFromBytes(
 
     if (hasRestored) {
       docSentenceRowNodes.get(restoredIndex)?.scrollIntoView({ block: 'center' })
-      showToast(`已恢复上次阅读位置（第 ${restoredIndex + 1} 句）`, 'info')
+      showToast(t(locale, 'dynamic_d7e07206dc32', { index: restoredIndex + 1 }), 'info')
     }
   } catch (err) {
     if (rev !== docLoadGeneration) return
     setDocLoadingStatus(null)
     docReaderCard.hidden = state.doc === null
-    showToast(`文档解析失败：${formatError(err)}`, 'error', 7000)
+    showToast(t(locale, 'dynamic_e2834f3deb94', { error: formatError(err) }), 'error', 7000)
   }
 }
 
@@ -1106,14 +1122,14 @@ async function openWorkspaceDoc(item: WorkspaceDocItem): Promise<void> {
   docActiveNameEl.title = item.name
   docPageJumpEl.hidden = true
   docSentenceListEl.innerHTML = ''
-  setDocLoadingStatus(`正在读取 ${item.name}…`)
+  setDocLoadingStatus(t(locale, 'dynamic_1070297f7018', { name: item.name }))
 
   try {
     const bytes = await readWorkspaceFileBytes(item.fullPath, (loaded, total) => {
       if (readRev !== docLoadGeneration) return
       if (total > 0) {
         const pct = Math.min(100, Math.round((loaded / total) * 100))
-        setDocLoadingStatus(`正在读取 ${item.name} (${pct}%)…`)
+        setDocLoadingStatus(t(locale, 'dynamic_42921f2c6475', { name: item.name, percent: pct }))
       }
     })
     if (readRev !== docLoadGeneration) return
@@ -1122,14 +1138,14 @@ async function openWorkspaceDoc(item: WorkspaceDocItem): Promise<void> {
     if (readRev !== docLoadGeneration) return
     setDocLoadingStatus(null)
     docReaderCard.hidden = state.doc === null
-    showToast(`读取工作区文档失败：${formatError(err)}`, 'error', 7000)
+    showToast(t(locale, 'dynamic_f6b7d0df27e1', { error: formatError(err) }), 'error', 7000)
   }
 }
 
 async function openLocalFile(file: File): Promise<void> {
   const ext = parseDocExt(file.name)
   if (!ext) {
-    showToast('仅支持 .pdf、.md、.markdown、.mdx、.txt 文档', 'info')
+    showToast(t(locale, 'dynamic_a6a5da9b8d66'), 'info')
     return
   }
   const readRev = ++docLoadGeneration
@@ -1142,7 +1158,7 @@ async function openLocalFile(file: File): Promise<void> {
     if (readRev !== docLoadGeneration) return
     setDocLoadingStatus(null)
     docReaderCard.hidden = state.doc === null
-    showToast(`读取本地文件失败：${formatError(err)}`, 'error', 7000)
+    showToast(t(locale, 'dynamic_bae73f44ccaa', { error: formatError(err) }), 'error', 7000)
   }
 }
 
@@ -1156,6 +1172,7 @@ function switchTab(tabId: TabId): void {
     const selected = btn.dataset.tab === tabId
     btn.classList.toggle('is-active', selected)
     btn.setAttribute('aria-selected', selected ? 'true' : 'false')
+    btn.tabIndex = selected ? 0 : -1
   }
   (Object.keys(tabPanels) as TabId[]).forEach((key) => {
     tabPanels[key].hidden = key !== tabId
@@ -1176,6 +1193,15 @@ tabButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
     const tab = btn.dataset.tab as TabId | undefined
     if (tab) switchTab(tab)
+  })
+  btn.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const index = tabButtons.indexOf(btn)
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabButtons.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabButtons.length) % tabButtons.length
+    const target = tabButtons[next]
+    const tab = target?.dataset.tab as TabId | undefined
+    if (target && tab) { switchTab(tab); target.focus() }
   })
 })
 
@@ -1218,7 +1244,7 @@ docPageSelect.addEventListener('change', () => {
     }
   }
   if (targetIndex === undefined || targetIndex < 0) {
-    showToast(`第 ${page} 页没有可朗读的文本`, 'info')
+    showToast(t(locale, 'dynamic_277edd25009a', { page: page }), 'info')
     return
   }
 
@@ -1262,7 +1288,8 @@ tabPanels.docs.addEventListener('drop', (e) => {
 function readTextareaText(autoPlay = true): void {
   const value = textInput.value
   loadTextIntoPlayer(value, {
-    title: '自选文本',
+    title: t(locale, 'dynamic_9554b98200c5'),
+    titleKey: 'dynamic_9554b98200c5',
     cleanMarkdown: false,
     autoPlay
   })
@@ -1273,18 +1300,19 @@ async function readClipboard(): Promise<void> {
   try {
     const { text } = await orca.plugin.request('clipboard.read', {})
     if (!text.trim()) {
-      showToast('剪贴板为空或不含可朗读文本', 'info')
+      showToast(t(locale, 'dynamic_e85061cdc904'), 'info')
       return
     }
     loadTextIntoPlayer(text, {
-      title: '剪贴板内容',
+      title: t(locale, 'dynamic_c7f36d7a79e0'),
+      titleKey: 'dynamic_c7f36d7a79e0',
       cleanMarkdown: false,
       autoPlay: true,
       updateTextarea: true,
       switchToTextTab: true
     })
   } catch (err) {
-    showToast(`读取剪贴板失败：${formatError(err)}`, 'error')
+    showToast(t(locale, 'dynamic_9b549d2255af', { error: formatError(err) }), 'error')
   } finally {
     btnReadClipboard.disabled = false
   }
@@ -1353,7 +1381,9 @@ btnReadClipboard.addEventListener('click', () => {
 btnClearText.addEventListener('click', () => {
   textInput.value = ''
   state.textSentences = []
-  state.textSourceTitle = '未加载内容'
+  state.textSourceTitle = t(locale, 'dynamic_cc8c3423f29f')
+  state.textSourceKey = 'dynamic_cc8c3423f29f'
+  state.textSourceParams = {}
   state.textCurrentIndex = 0
   state.textRawSource = null
   state.textCleanMarkdown = false
@@ -1393,12 +1423,9 @@ function resplitForSkipCodeBlocks(skipCodeBlocks: boolean): void {
   }
 
   if (state.textRawSource !== null) {
-    const processed = state.textCleanMarkdown
-      ? cleanMarkdownForSpeech(state.textRawSource, { skipCodeBlocks })
-      : state.textRawSource
-    const chunks = splitIntoSentences(processed, {
+    const chunks = splitIntoSentences(state.textRawSource, {
       maxChars: 260,
-      skipCodeBlocks
+      skipCodeBlocks, locale, stripMarkdown: state.textCleanMarkdown
     })
     const nextIndex =
       chunks.length > 0 ? Math.max(0, Math.min(chunks.length - 1, state.textCurrentIndex)) : 0
@@ -1452,12 +1479,14 @@ async function playAgentReply(summary: AgentReplySummary): Promise<void> {
 
   const rawText = fullReply.text || fullReply.preview
   if (!rawText.trim()) {
-    showToast('该会话暂无可朗读的回复内容', 'info')
+    showToast(t(locale, 'dynamic_5e6dc9ee7cd2'), 'info')
     return
   }
 
   loadTextIntoPlayer(rawText, {
-    title: fullReply.title || `${fullReply.agent} 回复`,
+    title: fullReply.title || t(locale, 'dynamic_ac502343db38', { agent: fullReply.agent }),
+    titleKey: fullReply.title ? undefined : 'dynamic_ac502343db38',
+    titleParams: { agent: fullReply.agent },
     cleanMarkdown: true,
     autoPlay: true,
     switchToTextTab: true
@@ -1470,7 +1499,7 @@ function renderAgentReplies(): void {
   if (state.agentReplies.length === 0) {
     const empty = document.createElement('div')
     empty.className = 'or-empty'
-    empty.textContent = '暂未检测到 Agent 回复，点击上方「刷新回复」获取最新会话。'
+    empty.textContent = t(locale, 'dynamic_2694fa2ae145')
     agentListEl.appendChild(empty)
     return
   }
@@ -1485,14 +1514,14 @@ function renderAgentReplies(): void {
 
     const title = document.createElement('div')
     title.className = 'or-agent-title'
-    title.textContent = reply.title || '未命名会话'
+    title.textContent = reply.title || t(locale, 'dynamic_16abc1998773')
 
     const readBtn = document.createElement('button')
     readBtn.type = 'button'
     readBtn.className = 'or-btn or-btn-primary'
     readBtn.style.height = '24px'
     readBtn.style.padding = '0 9px'
-    readBtn.textContent = '朗读'
+    readBtn.textContent = t(locale, 'dynamic_8f84b8a07c19')
     readBtn.addEventListener('click', (e) => {
       e.stopPropagation()
       void playAgentReply(reply)
@@ -1553,7 +1582,7 @@ async function refreshAgentReplies(): Promise<void> {
     agentListEl.innerHTML = ''
     const empty = document.createElement('div')
     empty.className = 'or-empty'
-    empty.textContent = `加载 Agent 回复失败：${formatError(err)}`
+    empty.textContent = t(locale, 'dynamic_02562e27172d', { error: formatError(err) })
     agentListEl.appendChild(empty)
   } finally {
     btnRefreshAgent.disabled = false
@@ -1584,16 +1613,40 @@ function applyProviderOverride(provider: TtsProviderId): void {
   updateActiveProviderBadges(provider)
 }
 
+let previousDetailsProvider: TtsProviderId | null = null
 function updateActiveProviderBadges(activeProvider: TtsProviderId): void {
   const badges = document.querySelectorAll<HTMLElement>('[data-active-badge]')
   badges.forEach((badge) => {
     badge.hidden = badge.dataset.activeBadge !== activeProvider
   })
+  if (previousDetailsProvider !== activeProvider) {
+    document.querySelectorAll<HTMLDetailsElement>('[data-provider-card]').forEach(card => {
+      if (previousDetailsProvider === null) card.open = card.dataset.providerCard === activeProvider
+      else if (card.dataset.providerCard === activeProvider) card.open = true
+    })
+    previousDetailsProvider = activeProvider
+  }
 }
+
+settingProvider.addEventListener('change', () => {
+  const selected = settingProvider.value
+  document.querySelectorAll<HTMLDetailsElement>('[data-provider-card]').forEach(card => {
+    if (card.dataset.providerCard === selected) card.open = true
+  })
+})
 
 function syncEdgeVoiceDropdownWithInput(voiceId: string): void {
   const options = Array.from(settingEdgeVoiceSelect.options).map((o) => o.value)
   settingEdgeVoiceSelect.value = options.includes(voiceId) ? voiceId : CUSTOM_VOICE_OPTION
+}
+
+function edgeVoiceName(voice: VoiceOption): string {
+  const keys: Record<string, MessageKey> = {
+    'zh-CN-XiaoxiaoNeural': 'dynamic_025d2da94450', 'zh-CN-YunxiNeural': 'dynamic_305d0b587a9a',
+    'zh-CN-XiaoyiNeural': 'dynamic_0e34facb082d', 'zh-CN-YunjianNeural': 'dynamic_e6b9ab455190',
+    'zh-HK-HiuGaaiNeural': 'dynamic_7189e1250e6c', 'zh-TW-HsiaoChenNeural': 'dynamic_8f61640f8ee7'
+  }
+  return keys[voice.id] ? t(locale, keys[voice.id]) : voice.name
 }
 
 function renderEdgeVoiceOptions(voices: VoiceOption[]): void {
@@ -1606,12 +1659,13 @@ function renderEdgeVoiceOptions(voices: VoiceOption[]): void {
   for (const voice of state.edgeVoices) {
     const opt = document.createElement('option')
     opt.value = voice.id
-    opt.textContent = voice.name && voice.name !== voice.id ? `${voice.id} — ${voice.name}` : voice.id
+    const name = edgeVoiceName(voice)
+    opt.textContent = name && name !== voice.id ? `${voice.id} — ${name}` : voice.id
     settingEdgeVoiceSelect.appendChild(opt)
   }
   const customOpt = document.createElement('option')
   customOpt.value = CUSTOM_VOICE_OPTION
-  customOpt.textContent = '自定义音色 ID…'
+  customOpt.textContent = t(locale, 'dynamic_02e4b9720eb8')
   settingEdgeVoiceSelect.appendChild(customOpt)
 
   syncEdgeVoiceDropdownWithInput(settingEdgeVoice.value.trim() || state.settings.edgeVoice)
@@ -1621,9 +1675,70 @@ function applySettingsToUi(
   settings: ReaderSettings,
   options: { forceFormSync?: boolean } = {}
 ): void {
+  const oldLocale = locale
+  locale = resolveLocale(settings.language, orca.locale)
+  document.documentElement.lang = locale
+  applyI18nToDom(locale)
+  if (oldLocale !== locale) {
+    toastMessage.textContent = translateExistingMessage(toastMessage.textContent ?? '', oldLocale, locale)
+    docLoadingStatusEl.textContent = translateExistingMessage(docLoadingStatusEl.textContent ?? '', oldLocale, locale)
+    settingsStatusEl.textContent = translateExistingMessage(settingsStatusEl.textContent ?? '', oldLocale, locale)
+    if (state.textSourceKey) state.textSourceTitle = t(locale, state.textSourceKey, state.textSourceParams)
+    renderTransport()
+    void reportPlaybackState(state.status, getActiveIndex(), getActiveSentences().length)
+    const count = state.textSentences.length
+    state.textSentences.forEach((sentence, index) => {
+      if (!sentence.generatedCodeParts) return
+      const text = generatedSentenceText(sentence.generatedCodeParts, locale)
+      if (state.activeOwner === 'text') player.updateSentenceText(index, text)
+      sentence.text = text
+      const label = textSentenceRowNodes.get(index)?.querySelector<HTMLElement>('.or-sentence-text')
+      if (label) label.textContent = text
+    })
+    state.doc?.sentences.forEach((sentence, index) => {
+      if (!sentence.generatedCodeParts) return
+      const text = generatedSentenceText(sentence.generatedCodeParts, locale)
+      if (state.activeOwner === 'docs') player.updateSentenceText(index, text)
+      sentence.text = text
+      const label = docSentenceRowNodes.get(index)?.querySelector<HTMLElement>('.or-sentence-text')
+      if (label) label.textContent = text
+    })
+    queueCountEl.textContent = t(locale, 'dynamic_f35a0d32a47c', { count })
+    queueLabelEl.textContent = count ? t(locale, 'dynamic_2d95bd2bfb96', { title: state.textSourceTitle }) : t(locale, 'dynamic_a44598f11874')
+    const queueEmpty = sentenceListEl.querySelector<HTMLElement>('.or-empty')
+    if (queueEmpty && !count) queueEmpty.textContent = t(locale, 'dynamic_8a9e7d431f6f')
+    const docEmpty = docSentenceListEl.querySelector<HTMLElement>('.or-empty')
+    if (docEmpty && state.doc && !state.doc.sentences.length) docEmpty.textContent = t(locale, state.doc.kind === 'pdf' ? 'dynamic_f7a8830294a6' : 'dynamic_c5800580a7b7')
+    const workspaceEmpty = workspaceDocsListEl.querySelector<HTMLElement>('.or-empty')
+    if (workspaceEmpty && !state.workspaceDocs.length) workspaceEmpty.textContent = translateExistingMessage(workspaceEmpty.textContent ?? '', oldLocale, locale)
+    const agentEmpty = agentListEl.querySelector<HTMLElement>('.or-empty')
+    if (agentEmpty && !state.agentReplies.length) agentEmpty.textContent = translateExistingMessage(agentEmpty.textContent ?? '', oldLocale, locale)
+    agentListEl.querySelectorAll<HTMLElement>('.or-agent-top button').forEach(button => { button.textContent = t(locale, 'dynamic_8f84b8a07c19') })
+    agentListEl.querySelectorAll<HTMLElement>('.or-agent-item').forEach((card, index) => {
+      const reply = state.agentReplies[index]
+      if (!reply) return
+      const title = card.querySelector<HTMLElement>('.or-agent-title')
+      if (title && !reply.title) title.textContent = t(locale, 'dynamic_16abc1998773')
+      const time = card.querySelector<HTMLElement>('.or-agent-meta .or-meta-text')
+      if (time) time.textContent = [reply.state, formatRelativeTime(reply.updatedAt)].filter(Boolean).join(' · ')
+    })
+    for (const option of Array.from(settingEdgeVoiceSelect.options)) {
+      if (option.value === CUSTOM_VOICE_OPTION) option.textContent = t(locale, 'dynamic_02e4b9720eb8')
+      else { const voice = state.edgeVoices.find(item => item.id === option.value); if (voice) { const name = edgeVoiceName(voice); option.textContent = name && name !== voice.id ? `${voice.id} — ${name}` : voice.id } }
+    }
+    if (state.doc?.kind === 'pdf') {
+      docPageTotalEl.textContent = t(locale, 'dynamic_ffd611cf7c1b', { pages: state.doc.numPages })
+      for (const option of Array.from(docPageSelect.options)) { const page = Number(option.value); if (!state.doc.pageStartIndices.has(page)) option.textContent = t(locale, 'dynamic_6130384c260e', { page }) }
+    }
+    syncDocPickerVisibility()
+    updateDocProgressMeta()
+    void refreshCacheStats()
+  }
   const prevFilterPdf = state.settings.filterPdfHeaderFooter
   const prevSkipCode = state.settings.skipCodeBlocks
+  const prevSpeed = state.settings.speed
   state.settings = { ...settings }
+  settingLanguage.value = settings.language || 'auto'
 
   if (
     prevFilterPdf !== settings.filterPdfHeaderFooter &&
@@ -1663,7 +1778,7 @@ function applySettingsToUi(
   // Transport bar
   providerSelect.value = settings.provider
   speedSelect.value = normalizeSpeedOption(settings.speed)
-  player.setSpeed(settings.speed)
+  if (settings.speed !== prevSpeed) player.setSpeed(settings.speed)
   player.setProviderOverrides(resolveProviderOverrides(settings))
 
   // Tab 1 & Tab 2 quick toggles
@@ -1674,6 +1789,7 @@ function applySettingsToUi(
 
   // Tab 4 settings form (preserve unsaved user edits unless explicitly syncing)
   if (!settingsFormDirty || options.forceFormSync) {
+    settingLanguage.value = settings.language || 'auto'
     settingProvider.value = settings.provider
     settingSkipCode.checked = settings.skipCodeBlocks
     settingFilterPdf.checked = settings.filterPdfHeaderFooter
@@ -1688,7 +1804,7 @@ function applySettingsToUi(
     settingOpenaiModel.value = settings.openaiModel
     settingOpenaiVoice.value = settings.openaiVoice
     settingMacosVoice.value = settings.macosVoice
-    settingsStatusEl.textContent = '已与当前配置同步'
+    settingsStatusEl.textContent = t(locale, 'dynamic_9829af1faa48')
   }
 }
 
@@ -1703,13 +1819,13 @@ async function patchSettings(
     }
     applySettingsToUi(settings, { forceFormSync: options.fromForm })
     if (!options.silent) {
-      settingsStatusEl.textContent = '设置已保存'
-      showToast('设置已保存', 'success')
+      settingsStatusEl.textContent = t(locale, 'dynamic_cb84a961b0ed')
+      showToast(t(locale, 'dynamic_cb84a961b0ed'), 'success')
     }
   } catch (err) {
     const msg = formatError(err)
-    settingsStatusEl.textContent = `保存失败：${msg}`
-    showToast(`保存设置失败：${msg}`, 'error')
+    settingsStatusEl.textContent = t(locale, 'dynamic_8144ab74ff51', { error: msg })
+    showToast(t(locale, 'dynamic_4ca57ce853f0', { error: msg }), 'error')
   }
 }
 
@@ -1737,9 +1853,9 @@ async function loadVoices(provider: 'edge-tts' | 'macos-say'): Promise<void> {
 async function refreshCacheStats(): Promise<void> {
   try {
     const stats: CacheStats = await orca.plugin.request('cache.stats', {})
-    cacheStatsEl.textContent = `已缓存 ${stats.entries} 条 · ${formatBytes(stats.totalBytes)} / ${formatBytes(stats.maxBytes)}`
+    cacheStatsEl.textContent = t(locale, 'dynamic_b0ce772521c2', { entries: stats.entries, used: formatBytes(stats.totalBytes), max: formatBytes(stats.maxBytes) })
   } catch {
-    cacheStatsEl.textContent = '缓存统计暂不可用'
+    cacheStatsEl.textContent = t(locale, 'dynamic_1cd7ca30ada8')
   }
 }
 
@@ -1770,17 +1886,22 @@ document.querySelectorAll<HTMLButtonElement>('[data-toggle-secret]').forEach((bt
     if (!input) return
     const reveal = input.type === 'password'
     input.type = reveal ? 'text' : 'password'
-    btn.textContent = reveal ? '隐藏' : '显示'
+    btn.textContent = reveal ? t(locale, 'dynamic_bb0e7e01aa8d') : t(locale, 'dynamic_71b6771bc789')
   })
 })
 
-const markSettingsDirty = (): void => {
+const markSettingsDirty = (event: Event): void => {
+  if (event.target === settingLanguage) return
   settingsFormDirty = true
-  settingsStatusEl.textContent = '有未保存的修改'
+  settingsStatusEl.textContent = t(locale, 'dynamic_b035e280075e')
 }
 
 settingsForm.addEventListener('input', markSettingsDirty)
 settingsForm.addEventListener('change', markSettingsDirty)
+
+settingLanguage.addEventListener('change', () => {
+  void patchSettings({ language: settingLanguage.value as LanguageSetting }, { silent: true })
+})
 
 settingsForm.addEventListener('submit', (e) => {
   e.preventDefault()
@@ -1799,7 +1920,7 @@ settingsForm.addEventListener('submit', (e) => {
     openaiVoice: settingOpenaiVoice.value.trim() || DEFAULT_SETTINGS.openaiVoice,
     macosVoice: settingMacosVoice.value.trim()
   }
-  settingsStatusEl.textContent = '保存中…'
+  settingsStatusEl.textContent = t(locale, 'dynamic_6644f06197a4')
   void patchSettings(patch, { fromForm: true })
 })
 
@@ -1808,11 +1929,11 @@ btnClearCache.addEventListener('click', () => {
   void orca.plugin
     .request('cache.clear', {})
     .then(({ cleared }) => {
-      showToast(`已清空 ${cleared} 条本地缓存音频`, 'success')
+      showToast(t(locale, 'dynamic_c38080c3e9aa', { count: cleared }), 'success')
       return refreshCacheStats()
     })
     .catch((err) => {
-      showToast(`清空缓存失败：${formatError(err)}`, 'error')
+      showToast(t(locale, 'dynamic_a078fcaa9d89', { error: formatError(err) }), 'error')
     })
     .finally(() => {
       btnClearCache.disabled = false
@@ -1890,7 +2011,8 @@ const disposables: Array<{ dispose(): void } | null | undefined> = [
   }),
   orca.plugin.on('reader.speakText', (payload) => {
     loadTextIntoPlayer(payload.text, {
-      title: payload.title || '朗读文本',
+      title: payload.title || t(locale, 'dynamic_a83ab1ba9ae4'),
+      titleKey: payload.source === 'clipboard' ? 'dynamic_c7f36d7a79e0' : !payload.title ? 'dynamic_a83ab1ba9ae4' : undefined,
       cleanMarkdown: payload.source === 'agent',
       autoPlay: payload.autoPlay,
       updateTextarea: payload.source !== 'agent',
@@ -1902,7 +2024,9 @@ const disposables: Array<{ dispose(): void } | null | undefined> = [
     if (autoPlay) {
       const raw = reply.text || reply.preview
       loadTextIntoPlayer(raw, {
-        title: reply.title || `${reply.agent} 回复`,
+        title: reply.title || t(locale, 'dynamic_712133a67e5d', { agent: reply.agent }),
+        titleKey: reply.title ? undefined : 'dynamic_712133a67e5d',
+        titleParams: { agent: reply.agent },
         cleanMarkdown: true,
         autoPlay: true,
         switchToTextTab: true
@@ -1927,6 +2051,7 @@ window.addEventListener('beforeunload', () => {
 })
 
 async function init(): Promise<void> {
+  void orca.plugin.request('locale.report', { locale: orca.locale || (typeof navigator !== 'undefined' ? navigator.language : '') }).catch(() => {})
   renderEdgeVoiceOptions([])
   renderTransport()
   renderSentenceList()

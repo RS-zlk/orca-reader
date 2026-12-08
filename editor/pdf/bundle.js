@@ -1,3 +1,538 @@
+// shared/static-i18n.ts
+var staticMessages = {
+  "zh-CN": {
+    "static_37f25e094c07": "/ 0 \u9875",
+    "static_f5dad9abbbc9": "0 \u53E5",
+    "static_66323fdf7f3f": "Edge TTS (\u514D\u8D39 + \u8BCD\u7EA7\u65F6\u95F4\u6233)",
+    "static_8e8c7be6d713": "Edge TTS \u81EA\u5B9A\u4E49\u97F3\u8272\u540D",
+    "static_feb77bc80df8": "Edge TTS \u97F3\u8272",
+    "static_b0088d8251a2": "Fish Audio (\u9AD8\u8D28\u91CF + \u8BCD\u7EA7\u65F6\u95F4\u6233)",
+    "static_e05e73cc1309": "Fish \u6A21\u578B",
+    "static_f86b135759be": "Fish \u97F3\u8272 ID (reference_id)",
+    "static_f354cc449ffd": "Markdown \u6587\u6863",
+    "static_5525c565f600": "OpenAI \u517C\u5BB9 / \u672C\u5730 TTS",
+    "static_53c06d41fdec": "OpenAI\u517C\u5BB9",
+    "static_81879bebf7fb": "PDF \u9605\u8BFB\u5668",
+    "static_10539f487987": "TTS \u5F15\u64CE",
+    "static_1a2231e6859f": "alloy \u6216 zf_xiaobei",
+    "static_18fddba3fcf9": "kokoro \u6216 tts-1",
+    "static_108ca3765af8": "macOS \u7CFB\u7EDF\u8BED\u97F3",
+    "static_eb9ce6efec73": "macOS \u7CFB\u7EDF\u8BED\u97F3 (\u79BB\u7EBF\u515C\u5E95)",
+    "static_d706a8537413": "macOS \u8BED\u97F3",
+    "static_3fdb1433f762": "s3-pro-free (\u514D\u8D39)",
+    "static_9127a914b6ee": "\u4E0A\u4E00\u53E5",
+    "static_40a09ccee8f6": "\u4E0A\u4E00\u53E5 (\u2190)",
+    "static_2774dcd2025e": "\u4E0B\u4E00\u53E5",
+    "static_5ffd2c6f7ba0": "\u4E0B\u4E00\u53E5 (\u2192)",
+    "static_3933b440f5c1": "\u4ECE\u6B64\u5904\u8D77\u8BFB",
+    "static_65ef61d4d608": "\u4EE3\u7801\u5757\u4EC5\u6717\u8BFB\u4E00\u53E5\u63D0\u793A\uFF0C\u4E0D\u9010\u884C\u6717\u8BFB",
+    "static_bb79ec7c152f": "\u4FDD\u5B58\u8BBE\u7F6E",
+    "static_6483c89bc615": "\u4FEE\u6539\u540E\u8BF7\u4FDD\u5B58\u8BBE\u7F6E",
+    "static_a17f70a8d3d6": "\u505C\u6B62",
+    "static_9ef02cb22079": "\u505C\u6B62 (Esc)",
+    "static_c620893e29da": "\u5173\u95ED\u63D0\u793A",
+    "static_5ccdbb4d5e38": "\u5207\u6362 TTS \u5F15\u64CE",
+    "static_09f1bbedf369": "\u5207\u6362\u6587\u6863",
+    "static_06f29eb37f68": "\u5237\u65B0 Agent \u56DE\u590D",
+    "static_d18ba7f9a1c0": "\u5237\u65B0 Edge TTS \u97F3\u8272\u5217\u8868",
+    "static_a2e3f510feee": "\u5237\u65B0\u5DE5\u4F5C\u533A\u6587\u6863",
+    "static_c37ef750f918": "\u53BB\u9875\u7709",
+    "static_f7ddef87e2f0": "\u53CD\u8272",
+    "static_daa604b50859": "\u53CD\u8272\u62A4\u773C",
+    "static_754bd193aa7a": "\u53E5\u5B50\u8FDB\u5EA6",
+    "static_20d42974343a": "\u5728\u6B64\u8F93\u5165\u6216\u6309 \u2318V \u7C98\u8D34\u6587\u672C\uFF08\u7C98\u8D34\u540E\u81EA\u52A8\u5206\u53E5\u6717\u8BFB\uFF0C\u2318/Ctrl+Enter \u7ACB\u5373\u6717\u8BFB\uFF09\u2026",
+    "static_718aa566ecfc": "\u5982 Tingting\u3001Sinji\u3001Samantha\uFF08\u7559\u7A7A\u7528\u7CFB\u7EDF\u9ED8\u8BA4\uFF09",
+    "static_44a00c46b2a5": "\u5DE5\u4F5C\u53F0\u89C6\u56FE",
+    "static_25e74dceac64": "\u5F53\u524D",
+    "static_ebae21597bb1": "\u5FEB\u901F\u5207\u6362 TTS \u5F15\u64CE",
+    "static_466047fe2516": "\u62D6\u62FD .pdf / .md / .txt \u6587\u4EF6\u5230\u6B64\u5904\uFF0C\u6216\u70B9\u51FB\u5DE5\u4F5C\u533A\u6587\u6863\u914D\u5408\u5DE6\u4FA7\u9605\u8BFB\u5668\u4F34\u8BFB",
+    "static_21925350deba": "\u64AD\u653E",
+    "static_304cf3563191": "\u64AD\u653E (Space)",
+    "static_17f83c4b685f": "\u64AD\u653E\u63A7\u5236\u680F",
+    "static_e3f1a503e0fa": "\u64AD\u653E\u8BED\u901F",
+    "static_d7f48a059cf3": "\u653E\u5927",
+    "static_dd8421372fc6": "\u6574\u9875",
+    "static_1069127253fa": "\u6587\u6863",
+    "static_863a3341e3a2": "\u6587\u6863\u76EE\u5F55",
+    "static_71b6771bc789": "\u663E\u793A",
+    "static_4263e9cdd6a1": "\u663E\u793A / \u9690\u85CF\u76EE\u5F55",
+    "static_8a9e7d431f6f": "\u6682\u65E0\u6717\u8BFB\u5185\u5BB9\u3002\u7C98\u8D34\u6587\u672C\u3001\u8BFB\u53D6\u526A\u8D34\u677F\uFF0C\u6216\u5728 Agent \u56DE\u590D\u4E2D\u70B9\u51FB\u300C\u6717\u8BFB\u300D\u3002",
+    "static_a83ab1ba9ae4": "\u6717\u8BFB\u6587\u672C",
+    "static_c1ad6d264660": "\u6717\u8BFB\u65F6\u81EA\u52A8\u6EDA\u52A8\u5230\u5F53\u524D\u53E5",
+    "static_2fed363e6163": "\u6717\u8BFB\u9009\u4E2D",
+    "static_a44598f11874": "\u6717\u8BFB\u961F\u5217\uFF08\u70B9\u51FB\u4EFB\u610F\u53E5\u8DF3\u8F6C\uFF09",
+    "static_cc8c3423f29f": "\u672A\u52A0\u8F7D\u5185\u5BB9",
+    "static_c73fa3a5f73d": "\u672A\u6253\u5F00\u6587\u6863",
+    "static_41d63e0920a3": "\u672C\u5730\u670D\u52A1\u53EF\u7559\u7A7A",
+    "static_a9631e77f9bf": "\u672C\u5730\u97F3\u9891\u7F13\u5B58",
+    "static_337fd1954883": "\u6B63\u5728\u52A0\u8F7D Agent \u4F1A\u8BDD\u56DE\u590D\u2026",
+    "static_67e039e71720": "\u6B63\u5728\u626B\u63CF\u5F53\u524D\u5DE5\u4F5C\u533A\u6587\u6863\u2026",
+    "static_84fcd70d4280": "\u6E05\u7A7A",
+    "static_011dbeb0eb1a": "\u6E05\u7A7A\u97F3\u9891\u7F13\u5B58",
+    "static_6d215f52724e": "\u6EDA\u5C4F",
+    "static_20b1ab2b62d9": "\u7559\u7A7A\u4F7F\u7528\u9ED8\u8BA4\u97F3\u8272",
+    "static_dae828fe4fb7": "\u7B2C",
+    "static_9be6b92c73e1": "\u7F13\u5B58\u7EDF\u8BA1\u52A0\u8F7D\u4E2D\u2026",
+    "static_11f8516f82b1": "\u7F29\u5C0F",
+    "static_2b5e6814a33e": "\u81EA\u52A8\u64AD\u62A5\u65B0\u56DE\u590D",
+    "static_2fb6f72a9630": "\u81EA\u52A8\u6EDA\u5C4F",
+    "static_c8b26e164caa": "\u81EA\u5B9A\u4E49 Edge \u97F3\u8272\u540D\uFF0C\u5982 zh-CN-XiaoxiaoNeural",
+    "static_02e4b9720eb8": "\u81EA\u5B9A\u4E49\u97F3\u8272 ID\u2026",
+    "static_9554b98200c5": "\u81EA\u9009\u6587\u672C",
+    "static_918fbe068955": "\u81EA\u9009\u6717\u8BFB\u6587\u672C",
+    "static_7debf9cb0372": "\u8BBE\u7F6E",
+    "static_747374775d00": "\u8BED\u901F",
+    "static_03eea68aa32c": "\u8BED\u97F3\u670D\u52A1",
+    "static_c3df92f9098d": "\u8BFB\u526A\u8D34\u677F",
+    "static_ef8439ca4d68": "\u8DF3\u8F6C\u9875\u7801",
+    "static_749dd4a4b99a": "\u8DF3\u8FC7\u4EE3\u7801",
+    "static_a01e17e6a4b4": "\u8DF3\u8FC7\u4EE3\u7801\u5757",
+    "static_84cd994920b3": "\u8F93\u5165 Fish Audio Bearer Token",
+    "static_9711aaae4a4e": "\u8FC7\u6EE4 PDF \u9875\u7709\u9875\u811A",
+    "static_0dd32bb431b3": "\u8FC7\u6EE4\u9875\u7709\u9875\u811A",
+    "static_ecef782dfa50": "\u9002\u5BBD",
+    "static_366e1c1cf564": "\u9002\u5E94\u5BBD\u5EA6",
+    "static_5892ffcb0906": "\u9002\u5E94\u5BBD\u5EA6 (\u23180)",
+    "static_9fd1f6379474": "\u9002\u5E94\u6574\u9875",
+    "static_c649f4399ab1": "\u9009\u62E9\u672C\u5730 PDF / MD",
+    "static_9a22e79125a6": "\u901A\u7528\u4E0E\u5F15\u64CE",
+    "static_b5fc5d6b07dd": "\u91CD\u7F6E\u4E3A 100%",
+    "static_ff34b8f76fd7": "\u9ED8\u8BA4 TTS \u5F15\u64CE"
+  },
+  "en": {
+    "static_37f25e094c07": "/ 0 pages",
+    "static_f5dad9abbbc9": "0 sentences",
+    "static_66323fdf7f3f": "Edge TTS (Free + Word Timing)",
+    "static_8e8c7be6d713": "Custom Edge TTS voice",
+    "static_feb77bc80df8": "Edge TTS Voice",
+    "static_b0088d8251a2": "Fish Audio (High Quality + Word Timing)",
+    "static_e05e73cc1309": "Fish Model",
+    "static_f86b135759be": "Fish Voice ID (reference_id)",
+    "static_f354cc449ffd": "Markdown Document",
+    "static_5525c565f600": "OpenAI-Compatible / Local TTS",
+    "static_53c06d41fdec": "OpenAI-Compatible",
+    "static_81879bebf7fb": "PDF Reader",
+    "static_10539f487987": "TTS Engine",
+    "static_1a2231e6859f": "alloy or zf_xiaobei",
+    "static_18fddba3fcf9": "kokoro or tts-1",
+    "static_108ca3765af8": "macOS Voice",
+    "static_eb9ce6efec73": "macOS Voice (Offline)",
+    "static_d706a8537413": "macOS Voice",
+    "static_3fdb1433f762": "s3-pro-free (Free)",
+    "static_9127a914b6ee": "Previous sentence",
+    "static_40a09ccee8f6": "Previous sentence (\u2190)",
+    "static_2774dcd2025e": "Next sentence",
+    "static_5ffd2c6f7ba0": "Next sentence (\u2192)",
+    "static_3933b440f5c1": "Read from here",
+    "static_65ef61d4d608": "Read a short notice instead of each line of code",
+    "static_bb79ec7c152f": "Save Settings",
+    "static_6483c89bc615": "Save changes to apply settings",
+    "static_a17f70a8d3d6": "Stop",
+    "static_9ef02cb22079": "Stop (Esc)",
+    "static_c620893e29da": "Dismiss notification",
+    "static_5ccdbb4d5e38": "Change TTS engine",
+    "static_09f1bbedf369": "Change document",
+    "static_06f29eb37f68": "Refresh agent replies",
+    "static_d18ba7f9a1c0": "Refresh Edge TTS voices",
+    "static_a2e3f510feee": "Refresh workspace documents",
+    "static_c37ef750f918": "Filter headers",
+    "static_f7ddef87e2f0": "Invert",
+    "static_daa604b50859": "Invert colors",
+    "static_754bd193aa7a": "Sentence progress",
+    "static_20d42974343a": "Type or paste text (\u2318V); press \u2318/Ctrl+Enter to read aloud\u2026",
+    "static_718aa566ecfc": "For example, Tingting, Sinji, or Samantha (blank uses system default)",
+    "static_44a00c46b2a5": "Workspace views",
+    "static_25e74dceac64": "Active",
+    "static_ebae21597bb1": "Quickly change TTS engine",
+    "static_466047fe2516": "Drop a .pdf, .md or .txt file here, or select a workspace document to read along.",
+    "static_21925350deba": "Play",
+    "static_304cf3563191": "Play (Space)",
+    "static_17f83c4b685f": "Playback controls",
+    "static_e3f1a503e0fa": "Playback speed",
+    "static_d7f48a059cf3": "Zoom in",
+    "static_dd8421372fc6": "Fit page",
+    "static_1069127253fa": "Documents",
+    "static_863a3341e3a2": "Table of contents",
+    "static_71b6771bc789": "Show",
+    "static_4263e9cdd6a1": "Show or hide table of contents",
+    "static_8a9e7d431f6f": "Nothing to read yet. Paste text, read the clipboard, or choose Read on an agent reply.",
+    "static_a83ab1ba9ae4": "Read text",
+    "static_c1ad6d264660": "Automatically scroll to the current sentence",
+    "static_2fed363e6163": "Read selection",
+    "static_a44598f11874": "Reading queue (select a sentence to jump)",
+    "static_cc8c3423f29f": "Nothing loaded",
+    "static_c73fa3a5f73d": "No document open",
+    "static_41d63e0920a3": "Leave blank for a local service",
+    "static_a9631e77f9bf": "Local audio cache",
+    "static_337fd1954883": "Loading agent replies\u2026",
+    "static_67e039e71720": "Scanning workspace documents\u2026",
+    "static_84fcd70d4280": "Clear",
+    "static_011dbeb0eb1a": "Clear Audio Cache",
+    "static_6d215f52724e": "Auto-scroll",
+    "static_20b1ab2b62d9": "Leave blank to use the default voice",
+    "static_dae828fe4fb7": "Page",
+    "static_9be6b92c73e1": "Loading cache statistics\u2026",
+    "static_11f8516f82b1": "Zoom out",
+    "static_2b5e6814a33e": "Automatically read new replies",
+    "static_2fb6f72a9630": "Auto-scroll",
+    "static_c8b26e164caa": "Custom Edge voice, e.g. zh-CN-XiaoxiaoNeural",
+    "static_02e4b9720eb8": "Custom voice ID\u2026",
+    "static_9554b98200c5": "Text",
+    "static_918fbe068955": "Text to read aloud",
+    "static_7debf9cb0372": "Settings",
+    "static_747374775d00": "Speed",
+    "static_03eea68aa32c": "Speech provider",
+    "static_c3df92f9098d": "Read clipboard",
+    "static_ef8439ca4d68": "Go to page",
+    "static_749dd4a4b99a": "Skip code",
+    "static_a01e17e6a4b4": "Skip code blocks",
+    "static_84cd994920b3": "Enter Fish Audio bearer token",
+    "static_9711aaae4a4e": "Filter PDF headers and footers",
+    "static_0dd32bb431b3": "Filter headers and footers",
+    "static_ecef782dfa50": "Fit width",
+    "static_366e1c1cf564": "Fit width",
+    "static_5892ffcb0906": "Fit width (\u23180)",
+    "static_9fd1f6379474": "Fit page",
+    "static_c649f4399ab1": "Choose local PDF / MD",
+    "static_9a22e79125a6": "General and engines",
+    "static_b5fc5d6b07dd": "Reset to 100%",
+    "static_ff34b8f76fd7": "Default TTS engine"
+  }
+};
+
+// shared/dynamic-i18n.ts
+var dynamicMessages = {
+  "zh-CN": {
+    "dynamic_891d3990d9f8": "\u64CD\u4F5C\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5",
+    "dynamic_9e636642d6d4": "\u521A\u521A",
+    "dynamic_cc8c3423f29f": "\u672A\u52A0\u8F7D\u5185\u5BB9",
+    "dynamic_55730293c357": "\u6587\u6863\u4F34\u8BFB",
+    "dynamic_21925350deba": "\u64AD\u653E",
+    "dynamic_304cf3563191": "\u64AD\u653E (Space)",
+    "dynamic_300ee3dee4dc": "\u52A0\u8F7D\u4E2D\u2026",
+    "dynamic_130448bce675": "\u6682\u505C",
+    "dynamic_92260842fc9a": "\u6682\u505C (Space)",
+    "dynamic_1fc1afc5c55e": "\u7EE7\u7EED",
+    "dynamic_10c984e71573": "\u7EE7\u7EED (Space)",
+    "dynamic_a44598f11874": "\u6717\u8BFB\u961F\u5217\uFF08\u70B9\u51FB\u4EFB\u610F\u53E5\u8DF3\u8F6C\uFF09",
+    "dynamic_8a9e7d431f6f": "\u6682\u65E0\u6717\u8BFB\u5185\u5BB9\u3002\u7C98\u8D34\u6587\u672C\u3001\u8BFB\u53D6\u526A\u8D34\u677F\uFF0C\u6216\u5728 Agent \u56DE\u590D\u4E2D\u70B9\u51FB\u300C\u6717\u8BFB\u300D\u3002",
+    "dynamic_2e9808693d20": "\u8BF7\u8F93\u5165\u6216\u7C98\u8D34\u8981\u6717\u8BFB\u7684\u6587\u672C",
+    "dynamic_133ddb234aaf": "\u5F53\u524D\u5185\u5BB9\u6E05\u6D17\u540E\u6CA1\u6709\u53EF\u6717\u8BFB\u7684\u6587\u672C",
+    "dynamic_9554b98200c5": "\u81EA\u9009\u6587\u672C",
+    "dynamic_09f1bbedf369": "\u5207\u6362\u6587\u6863",
+    "dynamic_7630f8d4b78f": "\u6536\u8D77\u5217\u8868",
+    "dynamic_f5dad9abbbc9": "0 \u53E5",
+    "dynamic_5e588970680c": "\uFF08\u5DF2\u6062\u590D\u4E0A\u6B21\u4F4D\u7F6E\uFF09",
+    "dynamic_f7a8830294a6": "\u672A\u80FD\u4ECE\u8BE5 PDF \u63D0\u53D6\u5230\u53EF\u6717\u8BFB\u6587\u672C\uFF08\u53EF\u80FD\u662F\u626B\u63CF\u7248\u56FE\u7247 PDF\uFF09\u3002",
+    "dynamic_c5800580a7b7": "\u8BE5\u6587\u6863\u6E05\u6D17\u540E\u6CA1\u6709\u53EF\u6717\u8BFB\u7684\u6587\u672C\u3002",
+    "dynamic_3d2a16634a87": "\u672A\u68C0\u6D4B\u5230\u672C\u5730\u5DE5\u4F5C\u533A\uFF0C\u8BF7\u70B9\u51FB\u4E0A\u65B9\u6309\u94AE\u9009\u62E9\u672C\u5730 PDF / MD \u6587\u4EF6\u6216\u76F4\u63A5\u62D6\u62FD\u5230\u6B64\u5904\u3002",
+    "dynamic_0e33744ad93c": "\u6B63\u5728\u6253\u5F00 PDF\u2026",
+    "dynamic_01fdcad378e2": "\u6B63\u5728\u89E3\u6790\u6587\u6863\u2026",
+    "dynamic_18f06e1568cb": "\u672A\u80FD\u4ECE\u8BE5\u6587\u6863\u63D0\u53D6\u5230\u53EF\u6717\u8BFB\u6587\u672C",
+    "dynamic_a6a5da9b8d66": "\u4EC5\u652F\u6301 .pdf\u3001.md\u3001.markdown\u3001.mdx\u3001.txt \u6587\u6863",
+    "dynamic_e85061cdc904": "\u526A\u8D34\u677F\u4E3A\u7A7A\u6216\u4E0D\u542B\u53EF\u6717\u8BFB\u6587\u672C",
+    "dynamic_c7f36d7a79e0": "\u526A\u8D34\u677F\u5185\u5BB9",
+    "dynamic_5e6dc9ee7cd2": "\u8BE5\u4F1A\u8BDD\u6682\u65E0\u53EF\u6717\u8BFB\u7684\u56DE\u590D\u5185\u5BB9",
+    "dynamic_2694fa2ae145": "\u6682\u672A\u68C0\u6D4B\u5230 Agent \u56DE\u590D\uFF0C\u70B9\u51FB\u4E0A\u65B9\u300C\u5237\u65B0\u56DE\u590D\u300D\u83B7\u53D6\u6700\u65B0\u4F1A\u8BDD\u3002",
+    "dynamic_16abc1998773": "\u672A\u547D\u540D\u4F1A\u8BDD",
+    "dynamic_8f84b8a07c19": "\u6717\u8BFB",
+    "dynamic_02e4b9720eb8": "\u81EA\u5B9A\u4E49\u97F3\u8272 ID\u2026",
+    "dynamic_9829af1faa48": "\u5DF2\u4E0E\u5F53\u524D\u914D\u7F6E\u540C\u6B65",
+    "dynamic_cb84a961b0ed": "\u8BBE\u7F6E\u5DF2\u4FDD\u5B58",
+    "dynamic_1cd7ca30ada8": "\u7F13\u5B58\u7EDF\u8BA1\u6682\u4E0D\u53EF\u7528",
+    "dynamic_bb0e7e01aa8d": "\u9690\u85CF",
+    "dynamic_71b6771bc789": "\u663E\u793A",
+    "dynamic_b035e280075e": "\u6709\u672A\u4FDD\u5B58\u7684\u4FEE\u6539",
+    "dynamic_6644f06197a4": "\u4FDD\u5B58\u4E2D\u2026",
+    "dynamic_a83ab1ba9ae4": "\u6717\u8BFB\u6587\u672C",
+    "dynamic_025d2da94450": "\u6653\u6653 (\u5973\u58F0 \xB7 \u4E2D\u6587\u666E\u901A\u8BDD)",
+    "dynamic_305d0b587a9a": "\u4E91\u5E0C (\u7537\u58F0 \xB7 \u4E2D\u6587\u666E\u901A\u8BDD)",
+    "dynamic_0e34facb082d": "\u6653\u4F0A (\u5973\u58F0 \xB7 \u4E2D\u6587\u666E\u901A\u8BDD)",
+    "dynamic_e6b9ab455190": "\u4E91\u5065 (\u7537\u58F0 \xB7 \u4E2D\u6587\u666E\u901A\u8BDD)",
+    "dynamic_7189e1250e6c": "\u66C9\u4F73 (\u5973\u8072 \xB7 \u7CB5\u8A9E)",
+    "dynamic_8f61640f8ee7": "\u66C9\u81FB (\u5973\u8072 \xB7 \u570B\u8A9E)",
+    "dynamic_c3ff66f19f15": "{n} \u5206\u949F\u524D",
+    "dynamic_ed24b63e968e": "{n} \u5C0F\u65F6\u524D",
+    "dynamic_f35a0d32a47c": "{count} \u53E5",
+    "dynamic_2d95bd2bfb96": "{title}\uFF08\u70B9\u51FB\u4EFB\u610F\u53E5\u8DF3\u8F6C\uFF09",
+    "dynamic_bc556b77bb45": "{pos} / {total} \u53E5{suffix}",
+    "dynamic_6130384c260e": "{page} (\u65E0\u6587\u672C)",
+    "dynamic_ffd611cf7c1b": "/ {pages} \u9875",
+    "dynamic_53127ce6e91d": "\u5DE5\u4F5C\u533A\u300C{workspace}\u300D\u6682\u65E0 .pdf / .md / .txt \u6587\u6863\uFF0C\u53EF\u76F4\u63A5\u70B9\u51FB\u4E0A\u65B9\u9009\u62E9\u672C\u5730\u6587\u4EF6\u6216\u62D6\u62FD\u6253\u5F00\u3002",
+    "dynamic_203332236353": "\u626B\u63CF\u5DE5\u4F5C\u533A\u6587\u6863\u5931\u8D25\uFF1A{error}",
+    "dynamic_5743492a2972": "\u6B63\u5728\u89E3\u6790 PDF \u7B2C {page} / {pages} \u9875\u2026",
+    "dynamic_d7e07206dc32": "\u5DF2\u6062\u590D\u4E0A\u6B21\u9605\u8BFB\u4F4D\u7F6E\uFF08\u7B2C {index} \u53E5\uFF09",
+    "dynamic_e2834f3deb94": "\u6587\u6863\u89E3\u6790\u5931\u8D25\uFF1A{error}",
+    "dynamic_1070297f7018": "\u6B63\u5728\u8BFB\u53D6 {name}\u2026",
+    "dynamic_42921f2c6475": "\u6B63\u5728\u8BFB\u53D6 {name} ({percent}%)\u2026",
+    "dynamic_f6b7d0df27e1": "\u8BFB\u53D6\u5DE5\u4F5C\u533A\u6587\u6863\u5931\u8D25\uFF1A{error}",
+    "dynamic_bae73f44ccaa": "\u8BFB\u53D6\u672C\u5730\u6587\u4EF6\u5931\u8D25\uFF1A{error}",
+    "dynamic_277edd25009a": "\u7B2C {page} \u9875\u6CA1\u6709\u53EF\u6717\u8BFB\u7684\u6587\u672C",
+    "dynamic_9b549d2255af": "\u8BFB\u53D6\u526A\u8D34\u677F\u5931\u8D25\uFF1A{error}",
+    "dynamic_ac502343db38": "{agent} \u56DE\u590D",
+    "dynamic_02562e27172d": "\u52A0\u8F7D Agent \u56DE\u590D\u5931\u8D25\uFF1A{error}",
+    "dynamic_8144ab74ff51": "\u4FDD\u5B58\u5931\u8D25\uFF1A{error}",
+    "dynamic_4ca57ce853f0": "\u4FDD\u5B58\u8BBE\u7F6E\u5931\u8D25\uFF1A{error}",
+    "dynamic_b0ce772521c2": "\u5DF2\u7F13\u5B58 {entries} \u6761 \xB7 {used} / {max}",
+    "dynamic_c38080c3e9aa": "\u5DF2\u6E05\u7A7A {count} \u6761\u672C\u5730\u7F13\u5B58\u97F3\u9891",
+    "dynamic_a078fcaa9d89": "\u6E05\u7A7A\u7F13\u5B58\u5931\u8D25\uFF1A{error}",
+    "dynamic_712133a67e5d": "{agent} \u56DE\u590D"
+  },
+  "en": {
+    "dynamic_891d3990d9f8": "The operation failed. Try again.",
+    "dynamic_9e636642d6d4": "Just now",
+    "dynamic_cc8c3423f29f": "Nothing loaded",
+    "dynamic_55730293c357": "Document reader",
+    "dynamic_21925350deba": "Play",
+    "dynamic_304cf3563191": "Play (Space)",
+    "dynamic_300ee3dee4dc": "Loading\u2026",
+    "dynamic_130448bce675": "Pause",
+    "dynamic_92260842fc9a": "Pause (Space)",
+    "dynamic_1fc1afc5c55e": "Resume",
+    "dynamic_10c984e71573": "Resume (Space)",
+    "dynamic_a44598f11874": "Reading queue (select a sentence to jump)",
+    "dynamic_8a9e7d431f6f": "Nothing to read yet. Paste text, read the clipboard, or choose Read on an agent reply.",
+    "dynamic_2e9808693d20": "Type or paste text to read aloud",
+    "dynamic_133ddb234aaf": "No readable text remains after processing",
+    "dynamic_9554b98200c5": "Selected text",
+    "dynamic_09f1bbedf369": "Change document",
+    "dynamic_7630f8d4b78f": "Hide list",
+    "dynamic_f5dad9abbbc9": "0 sentences",
+    "dynamic_5e588970680c": " (position restored)",
+    "dynamic_f7a8830294a6": "No readable text was found in this PDF (it may be a scanned image).",
+    "dynamic_c5800580a7b7": "No readable text remains in this document after processing.",
+    "dynamic_3d2a16634a87": "No local workspace found. Choose a local PDF or Markdown file above, or drop one here.",
+    "dynamic_0e33744ad93c": "Opening PDF\u2026",
+    "dynamic_01fdcad378e2": "Parsing document\u2026",
+    "dynamic_18f06e1568cb": "No readable text was found in this document",
+    "dynamic_a6a5da9b8d66": "Only .pdf, .md, .markdown, .mdx, and .txt files are supported",
+    "dynamic_e85061cdc904": "The clipboard is empty or contains no readable text",
+    "dynamic_c7f36d7a79e0": "Clipboard",
+    "dynamic_5e6dc9ee7cd2": "This session has no reply to read aloud",
+    "dynamic_2694fa2ae145": "No agent replies found. Select Refresh to check for new replies.",
+    "dynamic_16abc1998773": "Untitled session",
+    "dynamic_8f84b8a07c19": "Read",
+    "dynamic_02e4b9720eb8": "Custom voice ID\u2026",
+    "dynamic_9829af1faa48": "Synced with current settings",
+    "dynamic_cb84a961b0ed": "Settings saved",
+    "dynamic_1cd7ca30ada8": "Cache statistics unavailable",
+    "dynamic_bb0e7e01aa8d": "Hide",
+    "dynamic_71b6771bc789": "Show",
+    "dynamic_b035e280075e": "Unsaved changes",
+    "dynamic_6644f06197a4": "Saving\u2026",
+    "dynamic_a83ab1ba9ae4": "Text to read aloud",
+    "dynamic_025d2da94450": "Xiaoxiao (Female \xB7 Mandarin)",
+    "dynamic_305d0b587a9a": "Yunxi (Male \xB7 Mandarin)",
+    "dynamic_0e34facb082d": "Xiaoyi (Female \xB7 Mandarin)",
+    "dynamic_e6b9ab455190": "Yunjian (Male \xB7 Mandarin)",
+    "dynamic_7189e1250e6c": "HiuGaai (Female \xB7 Cantonese)",
+    "dynamic_8f61640f8ee7": "HsiaoChen (Female \xB7 Mandarin)",
+    "dynamic_c3ff66f19f15": "{n} minutes ago",
+    "dynamic_ed24b63e968e": "{n} hours ago",
+    "dynamic_f35a0d32a47c": "{count} sentences",
+    "dynamic_2d95bd2bfb96": "{title} (select a sentence to jump)",
+    "dynamic_bc556b77bb45": "{pos} / {total} sentences{suffix}",
+    "dynamic_6130384c260e": "{page} (no text)",
+    "dynamic_ffd611cf7c1b": "/ {pages} pages",
+    "dynamic_53127ce6e91d": "No .pdf, .md, or .txt files in workspace \u201C{workspace}\u201D. Choose or drop a local file.",
+    "dynamic_203332236353": "Could not scan workspace documents: {error}",
+    "dynamic_5743492a2972": "Parsing PDF page {page} / {pages}\u2026",
+    "dynamic_d7e07206dc32": "Restored reading position (sentence {index})",
+    "dynamic_e2834f3deb94": "Could not parse document: {error}",
+    "dynamic_1070297f7018": "Reading {name}\u2026",
+    "dynamic_42921f2c6475": "Reading {name} ({percent}%)\u2026",
+    "dynamic_f6b7d0df27e1": "Could not read workspace document: {error}",
+    "dynamic_bae73f44ccaa": "Could not read local file: {error}",
+    "dynamic_277edd25009a": "Page {page} has no readable text",
+    "dynamic_9b549d2255af": "Could not read the clipboard: {error}",
+    "dynamic_ac502343db38": "{agent} reply",
+    "dynamic_02562e27172d": "Could not load agent replies: {error}",
+    "dynamic_8144ab74ff51": "Could not save: {error}",
+    "dynamic_4ca57ce853f0": "Could not save settings: {error}",
+    "dynamic_b0ce772521c2": "Cached {entries} \xB7 {used} / {max}",
+    "dynamic_c38080c3e9aa": "Cleared {count} cached audio entries",
+    "dynamic_a078fcaa9d89": "Could not clear cache: {error}",
+    "dynamic_712133a67e5d": "{agent} reply"
+  }
+};
+
+// shared/i18n.ts
+var messages = {
+  "zh-CN": {
+    ...staticMessages["zh-CN"],
+    ...dynamicMessages["zh-CN"],
+    play: "\u64AD\u653E",
+    pause: "\u6682\u505C",
+    resume: "\u7EE7\u7EED",
+    loading: "\u52A0\u8F7D\u4E2D\u2026",
+    stop: "\u505C\u6B62",
+    previous: "\u4E0A\u4E00\u53E5",
+    next: "\u4E0B\u4E00\u53E5",
+    options: "\u9009\u9879",
+    speed: "\u8BED\u901F",
+    clipboardEmpty: "\u526A\u8D34\u677F\u4E3A\u7A7A\uFF0C\u8BF7\u5148\u590D\u5236\u9700\u8981\u6717\u8BFB\u7684\u6587\u5B57\u3002",
+    clipboardFailed: "\u8BFB\u53D6\u526A\u8D34\u677F\u5931\u8D25\uFF1A{error}",
+    clipboardTitle: "\u526A\u8D34\u677F\u5185\u5BB9",
+    agentEmpty: "\u672A\u627E\u5230\u53EF\u6717\u8BFB\u7684\u5927\u6A21\u578B\u56DE\u590D\u3002",
+    agentFailed: "\u8BFB\u53D6\u5927\u6A21\u578B\u56DE\u590D\u5931\u8D25\uFF1A{error}",
+    agentTitle: "\u5927\u6A21\u578B\u56DE\u590D",
+    statusHint: "\u70B9\u51FB\u64AD\u653E/\u6682\u505C",
+    statusLoading: "\u52A0\u8F7D",
+    statusPaused: "\u6682\u505C",
+    emptySpeech: "\u5F85\u6717\u8BFB\u6587\u672C\u4E0D\u80FD\u4E3A\u7A7A",
+    tooLong: "\u5355\u53E5\u957F\u5EA6 {length} \u8D85\u8FC7\u4E0A\u9650 {max} \u5B57\u7B26\uFF0C\u8BF7\u5148\u5206\u53E5",
+    fishKeyMissing: "\u8BF7\u5148\u5728\u8BBE\u7F6E\u4E2D\u586B\u5199 Fish Audio API Key\uFF0C\u6216\u9009\u62E9\u65E0\u9700\u5BC6\u94A5\u7684 Edge TTS \u6216 macOS \u8BED\u97F3\u3002",
+    paragraphPause: "\u6682\u505C\u6717\u8BFB",
+    paragraphResume: "\u7EE7\u7EED\u6717\u8BFB",
+    paragraphPlay: "\u4ECE\u672C\u6BB5\u6717\u8BFB",
+    pdfCanvasError: "\u65E0\u6CD5\u521B\u5EFA PDF \u753B\u5E03",
+    pdfLoading: "\u6B63\u5728\u8BFB\u53D6 PDF\u2026",
+    pdfEmpty: "\u6CA1\u6709\u53EF\u6717\u8BFB\u7684\u6587\u672C",
+    pdfRestored: "\u5DF2\u6062\u590D\u4E0A\u6B21\u9605\u8BFB\u4F4D\u7F6E",
+    pdfFailed: "PDF \u52A0\u8F7D\u5931\u8D25\uFF1A{error}",
+    markdownTitle: "Markdown \u6587\u6863",
+    jump: "\u70B9\u51FB\u8DF3\u8F6C",
+    codeOmitted: "\uFF08\u6B64\u5904\u7701\u7565\u4E00\u6BB5\u4EE3\u7801\uFF09",
+    codeOmittedLang: "\uFF08\u6B64\u5904\u7701\u7565\u4E00\u6BB5 {language} \u4EE3\u7801\uFF09",
+    language: "\u8BED\u8A00",
+    languageAuto: "\u8DDF\u968F\u7CFB\u7EDF",
+    chinese: "\u7B80\u4F53\u4E2D\u6587",
+    english: "English",
+    playbackFailed: "\u64AD\u653E\u5931\u8D25\uFF1A{error}",
+    synthesisFailed: "TTS \u5408\u6210\u5931\u8D25\uFF1A{error}",
+    statusIdle: "\u672A\u64AD\u653E",
+    statusPlaying: "\u64AD\u653E\u4E2D",
+    statusLoadingLabel: "\u52A0\u8F7D\u4E2D",
+    statusPausedLabel: "\u5DF2\u6682\u505C",
+    progressLabel: "\u6717\u8BFB\u8FDB\u5EA6",
+    progressValue: "{current} / {total} \u53E5\uFF0C{status}",
+    freeVoices: "Edge TTS \u548C macOS \u7CFB\u7EDF\u8BED\u97F3\u514D\u8D39\u4F7F\u7528\uFF0C\u65E0\u9700 API Key\u3002",
+    fishTimeout: "Fish Audio \u8BF7\u6C42\u8D85\u65F6",
+    fishFailed: "Fish Audio \u8BF7\u6C42\u5931\u8D25",
+    fishHttp: "Fish Audio \u8BF7\u6C42\u5931\u8D25 (HTTP {status})",
+    fishHttpDetails: "Fish Audio \u8BF7\u6C42\u5931\u8D25 (HTTP {status}): {details}",
+    invalidFile: "\u4EC5\u5141\u8BB8\u8BFB\u53D6 .pdf / .md / .txt \u6587\u6863",
+    outsideWorkspace: "\u6587\u4EF6\u8DEF\u5F84\u4E0D\u5728\u5F53\u524D Orca \u5DE5\u4F5C\u533A\u8303\u56F4\u5185",
+    notFile: "\u76EE\u6807\u4E0D\u662F\u666E\u901A\u6587\u4EF6",
+    fileTooLarge: "\u6587\u6863\u8D85\u8FC7 64 MB \u5927\u5C0F\u4E0A\u9650",
+    openaiHttp: "OpenAI \u517C\u5BB9 TTS \u8BF7\u6C42\u5931\u8D25 (HTTP {status}): {details}",
+    edgeNoAudio: "Edge TTS \u672A\u8FD4\u56DE\u97F3\u9891",
+    edgeInvalidFrame: "Edge TTS \u97F3\u9891\u6570\u636E\u5E27\u65E0\u6548",
+    edgeInvalidHeader: "Edge TTS \u97F3\u9891\u6570\u636E\u5E27\u5934\u65E0\u6548",
+    macOnly: "macOS \u7CFB\u7EDF\u8BED\u97F3\u4EC5\u5728 macOS \u4E0A\u53EF\u7528"
+  },
+  en: {
+    ...staticMessages.en,
+    ...dynamicMessages.en,
+    play: "Play",
+    pause: "Pause",
+    resume: "Resume",
+    loading: "Loading\u2026",
+    stop: "Stop",
+    previous: "Previous sentence",
+    next: "Next sentence",
+    options: "Options",
+    speed: "Speed",
+    clipboardEmpty: "The clipboard is empty. Copy some text to read aloud.",
+    clipboardFailed: "Could not read the clipboard: {error}",
+    clipboardTitle: "Clipboard",
+    agentEmpty: "No agent reply is available to read aloud.",
+    agentFailed: "Could not read the agent reply: {error}",
+    agentTitle: "Agent reply",
+    statusHint: "Click to play or pause",
+    statusLoading: "Loading",
+    statusPaused: "Paused",
+    emptySpeech: "Text to read aloud cannot be empty",
+    tooLong: "The sentence has {length} characters; split it into sentences of at most {max} characters.",
+    fishKeyMissing: "Add a Fish Audio API key in Settings, or choose Edge TTS or macOS voice without a key.",
+    paragraphPause: "Pause reading",
+    paragraphResume: "Resume reading",
+    paragraphPlay: "Read from this paragraph",
+    pdfCanvasError: "Could not create the PDF canvas",
+    pdfLoading: "Loading PDF\u2026",
+    pdfEmpty: "No text is available to read",
+    pdfRestored: "Restored your reading position",
+    pdfFailed: "Could not load PDF: {error}",
+    markdownTitle: "Markdown Document",
+    jump: "Jump to section",
+    codeOmitted: "(Code block omitted)",
+    codeOmittedLang: "({language} code block omitted)",
+    language: "Language",
+    languageAuto: "System Default",
+    chinese: "\u7B80\u4F53\u4E2D\u6587",
+    english: "English",
+    playbackFailed: "Playback failed: {error}",
+    synthesisFailed: "Speech synthesis failed: {error}",
+    statusIdle: "Idle",
+    statusPlaying: "Playing",
+    statusLoadingLabel: "Loading",
+    statusPausedLabel: "Paused",
+    progressLabel: "Reading progress",
+    progressValue: "{current} / {total} sentences, {status}",
+    freeVoices: "Edge TTS and macOS voices are free and do not require an API key.",
+    fishTimeout: "Fish Audio request timed out",
+    fishFailed: "Fish Audio request failed",
+    fishHttp: "Fish Audio request failed (HTTP {status})",
+    fishHttpDetails: "Fish Audio request failed (HTTP {status}): {details}",
+    invalidFile: "Only .pdf, .md, and .txt files can be read",
+    outsideWorkspace: "The file is outside the current Orca workspace",
+    notFile: "The selected path is not a regular file",
+    fileTooLarge: "The document exceeds the 64 MB size limit",
+    openaiHttp: "OpenAI-compatible TTS failed (HTTP {status}): {details}",
+    edgeNoAudio: "Edge TTS returned no audio",
+    edgeInvalidFrame: "Invalid Edge TTS audio frame",
+    edgeInvalidHeader: "Invalid Edge TTS audio frame header",
+    macOnly: "macOS say TTS is only available on macOS"
+  }
+};
+function resolveLocale(setting, hostLocale, browserLocale) {
+  if (setting === "zh-CN" || setting === "en") return setting;
+  const locale2 = hostLocale?.trim() || browserLocale?.trim() || (typeof navigator !== "undefined" ? navigator.language : "");
+  return /^zh/i.test(locale2) ? "zh-CN" : "en";
+}
+function t(locale2, key, params = {}) {
+  return messages[locale2][key].replace(/\{(\w+)\}/g, (match, name) => Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match);
+}
+function translateExistingMessage(text, from, to, depth = 0) {
+  if (from === to || !text || depth > 1) return text;
+  for (const key of Object.keys(messages.en)) {
+    const template = messages[from][key];
+    const names = [];
+    let pattern = "^", position = 0;
+    for (const match of template.matchAll(/\{(\w+)\}/g)) {
+      pattern += template.slice(position, match.index).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "([\\s\\S]*?)";
+      names.push(match[1]);
+      position = match.index + match[0].length;
+    }
+    pattern += template.slice(position).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$";
+    const matched = new RegExp(pattern).exec(text);
+    if (!matched) continue;
+    const params = {};
+    names.forEach((name, index) => {
+      const value = matched[index + 1];
+      params[name] = name === "error" ? translateExistingMessage(value, from, to, depth + 1) : value;
+    });
+    return t(to, key, params);
+  }
+  return text;
+}
+function applyI18nToDom(locale2, root = document) {
+  if (typeof root.querySelectorAll !== "function") return;
+  const isDocumentContent = (node) => typeof node.closest === "function" && Boolean(node.closest(".or-md-article, .or-pdf-pages, #workspace-docs-list, #sentence-list, #doc-sentence-list, #agent-list"));
+  root.querySelectorAll("[data-i18n]").forEach((node) => {
+    if (isDocumentContent(node)) return;
+    const key = node.dataset.i18n;
+    if (key && key in messages.en) node.textContent = t(locale2, key);
+  });
+  for (const attr of ["title", "placeholder", "aria-label"]) {
+    root.querySelectorAll(`[data-i18n-${attr}]`).forEach((node) => {
+      if (isDocumentContent(node)) return;
+      const key = node.getAttribute(`data-i18n-${attr}`);
+      if (key && key in messages.en) node.setAttribute(attr, t(locale2, key));
+    });
+  }
+}
+
 // shared/pdf-cmaps.ts
 var TextCMapReaderFactory = class {
   baseUrl;
@@ -756,15 +1291,15 @@ var Util = class {
     }
     return [xLow, yLow, xHigh, yHigh];
   }
-  static #getExtremumOnCurve(x0, x1, x2, x3, y0, y1, y2, y3, t, minMax) {
-    if (t <= 0 || t >= 1) {
+  static #getExtremumOnCurve(x0, x1, x2, x3, y0, y1, y2, y3, t2, minMax) {
+    if (t2 <= 0 || t2 >= 1) {
       return;
     }
-    const mt = 1 - t;
-    const tt = t * t;
-    const ttt = tt * t;
-    const x = mt * (mt * (mt * x0 + 3 * t * x1) + 3 * tt * x2) + ttt * x3;
-    const y = mt * (mt * (mt * y0 + 3 * t * y1) + 3 * tt * y2) + ttt * y3;
+    const mt = 1 - t2;
+    const tt = t2 * t2;
+    const ttt = tt * t2;
+    const x = mt * (mt * (mt * x0 + 3 * t2 * x1) + 3 * tt * x2) + ttt * x3;
+    const y = mt * (mt * (mt * y0 + 3 * t2 * y1) + 3 * tt * y2) + ttt * y3;
     minMax[0] = Math.min(minMax[0], x);
     minMax[1] = Math.min(minMax[1], y);
     minMax[2] = Math.max(minMax[2], x);
@@ -21252,6 +21787,7 @@ var OrcaAudioPlayer = class {
   currentAudio = null;
   cache = /* @__PURE__ */ new Map();
   inFlight = /* @__PURE__ */ new Map();
+  deferredPrefetch = /* @__PURE__ */ new Set();
   active = 0;
   slotWaiters = [];
   cacheGeneration = 0;
@@ -21307,6 +21843,7 @@ var OrcaAudioPlayer = class {
     if (existing) return existing.promise;
     const sentence = this.sentences[index];
     if (!sentence) throw new Error("Sentence is unavailable");
+    const requestedText = sentence.text;
     const generation2 = this.cacheGeneration;
     const controller = new AbortController();
     const overrides = { ...this.overrides, speed: 1 };
@@ -21319,11 +21856,11 @@ var OrcaAudioPlayer = class {
       this.active++;
       let result;
       try {
-        result = await this.synthesize(sentence.text, overrides, controller.signal);
+        result = await this.synthesize(requestedText, overrides, controller.signal);
       } finally {
         this.active--;
         this.wakeNextSlot();
-        this.prefetch();
+        if (!controller.signal.aborted) this.prefetch();
       }
       if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
       if (generation2 !== this.cacheGeneration || this.disposed) throw new Error("Audio request is stale");
@@ -21333,7 +21870,7 @@ var OrcaAudioPlayer = class {
       if (generation2 !== this.cacheGeneration || this.disposed) throw new Error("Audio request is stale");
       const url = URL.createObjectURL(new Blob([bytes], { type: result.mimeType || "audio/mpeg" }));
       const item = { result, url };
-      this.cache.set(index, item);
+      if (sentence.text === requestedText) this.cache.set(index, item);
       while (this.cache.size > 20) {
         const oldest = this.cache.keys().next().value;
         const evicted = this.cache.get(oldest);
@@ -21369,7 +21906,7 @@ var OrcaAudioPlayer = class {
     if (this.disposed || this.status !== "loading" && this.status !== "playing") return;
     let future = [...this.inFlight.keys()].filter((index) => index > this.currentIndex && index <= this.currentIndex + 3).length;
     for (let index = this.currentIndex + 1; index <= this.currentIndex + 3 && index < this.sentences.length && future < 2; index++) {
-      if (this.cache.has(index) || this.inFlight.has(index)) continue;
+      if (this.cache.has(index) || this.inFlight.has(index) || this.deferredPrefetch.has(index)) continue;
       future++;
       void this.getAudio(index).then(() => this.prefetch(), () => {
       });
@@ -21401,6 +21938,7 @@ var OrcaAudioPlayer = class {
     if (generation2 === this.playGeneration && this.status === "playing") this.frame = requestAnimationFrame(() => this.tick(generation2));
   }
   async start(index, offset) {
+    this.deferredPrefetch.delete(index);
     const generation2 = ++this.playGeneration;
     this.detach();
     this.currentIndex = index;
@@ -21494,12 +22032,29 @@ var OrcaAudioPlayer = class {
     ++this.playGeneration;
     this.detach();
     this.invalidateCache();
+    this.deferredPrefetch.clear();
     this.sentences = sentences2.slice();
     this.currentIndex = Math.max(0, Math.min(this.sentences.length - 1, Math.floor(startIndex) || 0));
     this.audioOffsetSec = 0;
     this.currentAudio = null;
     this.status = "idle";
     this.emit();
+  }
+  /** Change one generated queue item without interrupting current playback. */
+  updateSentenceText(index, text) {
+    const sentence = this.sentences[index];
+    if (!sentence || sentence.text === text) return;
+    sentence.text = text;
+    const cached = this.cache.get(index);
+    if (cached) {
+      this.cache.delete(index);
+      if (cached.url !== this.currentAudio?.url) URL.revokeObjectURL(cached.url);
+    }
+    const currentIsActive = index === this.currentIndex && this.status !== "idle";
+    if (!currentIsActive) {
+      this.cancelRequests((candidate) => candidate === index);
+      this.deferredPrefetch.add(index);
+    }
   }
   async play(fromIndex) {
     if (!this.sentences.length || this.disposed) return;
@@ -21584,9 +22139,9 @@ var OrcaAudioPlayer = class {
 
 // shared/paragraph-buttons.ts
 var HEADPHONES = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14v4a2 2 0 0 0 2 2h2v-7H6a2 2 0 0 0-2 1ZM20 14v4a2 2 0 0 1-2 2h-2v-7h2a2 2 0 0 1 2 1Z"/></svg>`;
-function setParagraphButton(button, status, current) {
+function setParagraphButton(button, status, current, locale2 = "zh-CN") {
   const active = current && status !== "idle";
-  const label = active && (status === "playing" || status === "loading") ? "\u6682\u505C\u6717\u8BFB" : active && status === "paused" ? "\u7EE7\u7EED\u6717\u8BFB" : "\u4ECE\u672C\u6BB5\u6717\u8BFB";
+  const label = t(locale2, active && (status === "playing" || status === "loading") ? "paragraphPause" : active && status === "paused" ? "paragraphResume" : "paragraphPlay");
   button.dataset.status = active ? status : "idle";
   button.setAttribute("aria-pressed", String(active));
   button.setAttribute("aria-label", label);
@@ -21600,11 +22155,39 @@ function paragraphPositions(tops, height, size = 26) {
   return { positions, trackHeight };
 }
 
+// shared/options-popover.ts
+function setupOptionsPopover(button, panel) {
+  const close = (restoreFocus) => {
+    if (panel.hidden) return;
+    panel.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    if (restoreFocus) button.focus();
+  };
+  button.addEventListener("click", () => {
+    if (!panel.hidden) {
+      close(false);
+      return;
+    }
+    panel.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+    panel.querySelector("button:not(:disabled), input:not(:disabled), select:not(:disabled)")?.focus();
+  });
+  document.addEventListener("pointerdown", (event) => {
+    const target = event.target;
+    if (target instanceof Node && !panel.contains(target) && !button.contains(target)) close(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || panel.hidden) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    close(true);
+  }, true);
+}
+
 // src/text/splitter.ts
 var DEFAULT_MAX_CHARS = 260;
 var FENCED_CODE_PATTERN = /^```([^\n`]*)\n([\s\S]*?)^```[ \t]*$/gm;
 var INLINE_TOKEN = "\0";
-var CODE_PLACEHOLDER_PATTERN = /^（此处省略[^（）]*代码）$/;
 var ABBREVIATIONS = /* @__PURE__ */ new Set([
   "al.",
   "cf.",
@@ -21664,8 +22247,9 @@ function stripFrontmatter(text) {
 function isHorizontalRuleLine(line) {
   return /^ {0,3}(?:(?:-{3,})|(?:\*{3,})|(?:_ {0,2}){3,}|={3,})[ \t]*$/.test(line);
 }
-function codeBlockPlaceholder(langRaw) {
+function codeBlockPlaceholder(langRaw, locale2 = "zh-CN") {
   const lang = langRaw.trim().split(/\s+/)[0] ?? "";
+  if (locale2 === "en") return lang === "" ? "(Code block omitted)" : `(${lang} code block omitted)`;
   return lang === "" ? "\uFF08\u6B64\u5904\u7701\u7565\u4E00\u6BB5\u4EE3\u7801\uFF09" : `\uFF08\u6B64\u5904\u7701\u7565\u4E00\u6BB5 ${lang} \u4EE3\u7801\uFF09`;
 }
 function cleanMarkdownForSpeech(markdown, options = {}) {
@@ -21680,7 +22264,7 @@ function cleanMarkdownForSpeech(markdown, options = {}) {
         codeBlocks.push(code.replace(/\n+$/, ""));
         return `${INLINE_TOKEN}B${codeBlocks.length - 1}${INLINE_TOKEN}`;
       }
-      return codeBlockPlaceholder(langRaw);
+      return codeBlockPlaceholder(langRaw, options.locale);
     }
   );
   const lines = text.split("\n");
@@ -21835,7 +22419,26 @@ function extractHeadingTexts(markdown) {
 function splitIntoSentences(text, options = {}) {
   const maxChars = normalizeMaxChars(options.maxChars);
   const skipCodeBlocks = options.skipCodeBlocks !== false;
-  const working = options.stripMarkdown === true ? cleanMarkdownForSpeech(text, { skipCodeBlocks }) : replaceCodeBlocks(text.replace(/\r\n?/g, "\n"), skipCodeBlocks);
+  let prefix = "ORCAREADERCODETOKEN";
+  while (text.includes(prefix)) prefix += "X";
+  const languages = [];
+  const marked = skipCodeBlocks ? text.replace(FENCED_CODE_PATTERN, (_match, langRaw) => {
+    const index2 = languages.push(langRaw.trim().split(/\s+/)[0] ?? "") - 1;
+    return `${prefix}${index2}END`;
+  }) : text;
+  const prepared = options.stripMarkdown === true ? cleanMarkdownForSpeech(marked, { skipCodeBlocks: false, locale: options.locale }) : marked.replace(/\r\n?/g, "\n");
+  const generated = [];
+  const tokenPattern = new RegExp(`${prefix}(\\d+)END`, "g");
+  let working = "", cursor = 0;
+  for (const match of prepared.matchAll(tokenPattern)) {
+    working += prepared.slice(cursor, match.index);
+    const language = languages[Number(match[1])];
+    const start = working.length;
+    working += codeBlockPlaceholder(language, options.locale);
+    generated.push({ start, end: working.length, language });
+    cursor = match.index + match[0].length;
+  }
+  working += prepared.slice(cursor);
   const pendingHeadings = extractHeadingTexts(text);
   let headingIndex = 0;
   let currentHeading;
@@ -21858,7 +22461,17 @@ function splitIntoSentences(text, options = {}) {
     };
     nextId += 1;
     if (currentHeading !== void 0) chunk.heading = currentHeading;
-    if (CODE_PLACEHOLDER_PATTERN.test(display)) chunk.isCodePlaceholder = true;
+    const occurrences = generated.filter((item) => item.start >= chunk.startOffset && item.end <= chunk.endOffset);
+    if (occurrences.length) {
+      let offset = chunk.startOffset;
+      chunk.generatedCodeParts = [];
+      for (const item of occurrences) {
+        chunk.generatedCodeParts.push(working.slice(offset, item.start), { language: item.language });
+        offset = item.end;
+      }
+      chunk.generatedCodeParts.push(working.slice(offset, chunk.endOffset));
+      chunk.isCodePlaceholder = occurrences.length === 1 && chunk.startOffset === occurrences[0].start && chunk.endOffset === occurrences[0].end;
+    }
     chunks.push(chunk);
   };
   let index = 0;
@@ -21889,13 +22502,27 @@ function splitIntoSentences(text, options = {}) {
   }
   return chunks;
 }
-function replaceCodeBlocks(text, skipCodeBlocks) {
-  if (!skipCodeBlocks) return text;
-  return text.replace(
-    FENCED_CODE_PATTERN,
-    (_match, langRaw) => codeBlockPlaceholder(langRaw)
-  );
-}
+
+// src/tts/types.ts
+var DEFAULT_SETTINGS = {
+  language: "auto",
+  provider: "fish-audio",
+  fishApiKey: "",
+  fishModel: "s3-pro",
+  fishReferenceId: "",
+  fishBaseUrl: "https://api.fish.audio",
+  edgeVoice: "zh-CN-XiaoxiaoNeural",
+  openaiBaseUrl: "http://127.0.0.1:8880/v1",
+  openaiApiKey: "",
+  openaiModel: "kokoro",
+  openaiVoice: "alloy",
+  macosVoice: "Tingting",
+  speed: 1,
+  autoReadAgent: false,
+  skipCodeBlocks: true,
+  filterPdfHeaderFooter: true,
+  cacheMaxMb: 300
+};
 
 // src/pdf-view-store.ts
 var clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -22062,6 +22689,8 @@ var autoScroll = el("scroll");
 var speed = el("speed");
 var provider = el("provider");
 var popover = el("popover");
+setupOptionsPopover(el("options-toggle"), el("options-panel"));
+var locale = resolveLocale("auto", orca.locale);
 var pdf = null;
 var pages = [];
 var sentences = [];
@@ -22175,7 +22804,7 @@ function evictPages(protectedPage) {
   }
 }
 function updateParagraphButtons(status, index) {
-  for (const p of pages) for (const item of p.paragraphs) setParagraphButton(item.button, status, !selectionMode && index >= item.start && index <= item.end);
+  for (const p of pages) for (const item of p.paragraphs) setParagraphButton(item.button, status, !selectionMode && index >= item.start && index <= item.end, locale);
 }
 var report = (status, index, total) => {
   void orca.plugin.request("playback.report", { status, sourceTitle: "PDF", currentIndex: index, totalSentences: total, surface: "pdf-reader" }).catch(() => {
@@ -22185,7 +22814,7 @@ var ICON_PLAY = `<svg width="15" height="15" viewBox="0 0 15 15" fill="currentCo
 var ICON_PAUSE = `<svg width="15" height="15" viewBox="0 0 15 15" fill="currentColor" aria-hidden="true"><rect x="3" y="2.5" width="3.4" height="10" rx="0.7"/><rect x="8.6" y="2.5" width="3.4" height="10" rx="0.7"/></svg>`;
 var ICON_LOADING = `<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.1" stroke-dasharray="24 32"><animateTransform attributeName="transform" type="rotate" from="0 7.5 7.5" to="360 7.5 7.5" dur="0.8s" repeatCount="indefinite"/></circle></svg>`;
 function setPlayIcon(button, status) {
-  const [icon, label] = status === "loading" ? [ICON_LOADING, "\u52A0\u8F7D\u4E2D\u2026"] : status === "playing" ? [ICON_PAUSE, "\u6682\u505C"] : status === "paused" ? [ICON_PLAY, "\u7EE7\u7EED"] : [ICON_PLAY, "\u64AD\u653E"];
+  const [icon, label] = status === "loading" ? [ICON_LOADING, t(locale, "loading")] : status === "playing" ? [ICON_PAUSE, t(locale, "pause")] : status === "paused" ? [ICON_PLAY, t(locale, "resume")] : [ICON_PLAY, t(locale, "play")];
   button.innerHTML = icon;
   button.title = label;
   button.setAttribute("aria-label", label);
@@ -22223,10 +22852,18 @@ var player = new OrcaAudioPlayer((text, overrides, signal) => orca.plugin.reques
 });
 var settingsSignature = "";
 function applySettings(settings) {
+  const previousLocale = locale;
+  locale = resolveLocale(settings.language, orca.locale);
+  notice.textContent = translateExistingMessage(notice.textContent ?? "", previousLocale, locale);
+  document.documentElement.lang = locale;
+  applyI18nToDom(locale);
+  const current = player.getState();
+  setPlayIcon(el("play"), current.status);
+  updateParagraphButtons(current.status, current.currentIndex);
   provider.value = settings.provider;
   speed.value = String(settings.speed);
   filter.checked = settings.filterPdfHeaderFooter;
-  player.setSpeed(settings.speed);
+  if (current.speed !== settings.speed) player.setSpeed(settings.speed);
   const voice = settings.provider === "fish-audio" ? settings.fishReferenceId : settings.provider === "edge-tts" ? settings.edgeVoice : settings.provider === "openai-compat" ? settings.openaiVoice : settings.macosVoice;
   const model = settings.provider === "fish-audio" ? settings.fishModel : settings.provider === "openai-compat" ? settings.openaiModel : void 0;
   const baseUrl = settings.provider === "fish-audio" ? settings.fishBaseUrl : settings.provider === "openai-compat" ? settings.openaiBaseUrl : void 0;
@@ -22308,7 +22945,7 @@ async function renderPage(p) {
     canvas.style.width = `${viewport.width}px`;
     canvas.style.height = `${viewport.height}px`;
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("\u65E0\u6CD5\u521B\u5EFA PDF \u753B\u5E03");
+    if (!ctx) throw new Error(t(locale, "pdfCanvasError"));
     await p.page.render({ canvasContext: ctx, viewport, transform: [ratio, 0, 0, ratio, 0, 0] }).promise;
     if (revision !== generation || currentZoom !== zoom) return;
     const highlights = document.createElement("div");
@@ -22414,7 +23051,7 @@ async function load(bytes) {
   pages = [];
   sentences = [];
   stack.replaceChildren();
-  showNotice("\u6B63\u5728\u8BFB\u53D6 PDF\u2026");
+  showNotice(t(locale, "pdfLoading"));
   const data = new Uint8Array(bytes.slice(0));
   docKey = docKeyForPdfBytes(data);
   const currentKey = docKey;
@@ -22462,7 +23099,7 @@ async function load(bytes) {
     if (pages.length && viewRevision === 0 && !document.hidden && scrollArea.clientWidth > 0 && scrollArea.clientHeight > 0) applyZoom(computeFitZoom("fit-width"), { mode: "fit-width", debounceRenderMs: 0, internal: true });
     rebuildSentences();
     loadedBytes = requestedBytes?.slice() ?? null;
-    showNotice(sentences.length ? "" : "\u6CA1\u6709\u53EF\u6717\u8BFB\u7684\u6587\u672C");
+    showNotice(sentences.length ? "" : t(locale, "pdfEmpty"));
     const interactionVersion = player.getInteractionVersion(), initialViewRevision = 0;
     const viewPromise = orca.plugin.request("pdf-view.get", { docKey: currentKey }).catch(() => null);
     const progressPromise = orca.plugin.request("progress.get", { docKey: currentKey }).catch(() => null);
@@ -22507,16 +23144,18 @@ async function load(bytes) {
           if (revision === generation && viewRevision === initialViewRevision && player.getInteractionVersion() === progressVersion) target.element.scrollIntoView({ block: "center" });
         }
       }
-      showNotice("\u5DF2\u6062\u590D\u4E0A\u6B21\u9605\u8BFB\u4F4D\u7F6E");
+      showNotice(t(locale, "pdfRestored"));
     }
   } catch (e) {
     if (revision === generation) {
       requestedBytes = null;
       loadedBytes = null;
-      showNotice(`PDF \u52A0\u8F7D\u5931\u8D25\uFF1A${String(e)}`, true);
+      showNotice(t(locale, "pdfFailed", { error: String(e) }), true);
     }
   }
 }
+void orca.plugin.request("locale.report", { locale: orca.locale || (typeof navigator !== "undefined" ? navigator.language : "") }).catch(() => {
+});
 var disposables = [orca.on("theme", ({ colorScheme }) => {
   document.documentElement.classList.toggle("dark", colorScheme === "dark");
   document.documentElement.classList.toggle("light", colorScheme === "light");
@@ -22534,6 +23173,7 @@ void orca.plugin.request("settings.read", {}).then(({ settings }) => {
   applySettings(settings);
   if (old !== filter.checked && pages.length) rebuildSentences(player.getState().currentIndex);
 }).catch(() => {
+  applySettings(DEFAULT_SETTINGS);
 });
 disposables.push(orca.plugin.on("settings.changed", ({ settings }) => {
   const old = filter.checked;

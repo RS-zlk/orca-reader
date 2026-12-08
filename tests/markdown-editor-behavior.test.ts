@@ -2,12 +2,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { runInNewContext } from 'node:vm'
 import { build } from 'esbuild'
+import { DEFAULT_SETTINGS } from '../src/tts/types.ts'
 
 type Listener = (event: any) => void
 class FakeElement {
   listeners = new Map<string, Listener[]>()
   children: FakeElement[] = []
   dataset: Record<string, string> = {}
+  attrs: Record<string, string> = {}
   style: Record<string, string> = {}
   classes = new Set<string>()
   classList = {
@@ -35,7 +37,7 @@ class FakeElement {
   appendChild(child: FakeElement): FakeElement { this.children.push(child); return child }
   replaceChildren(): void { this.children = [] }
   contains(): boolean { return true }
-  setAttribute(): void {}
+  setAttribute(name: string, value: string): void { this.attrs[name] = value }
   scrollIntoView(): void {}
 }
 
@@ -66,7 +68,9 @@ async function editorHarness(progressRequest?: Promise<{ progress: { sentenceInd
   let removedRanges = 0
   selection.removeAllRanges = () => { removedRanges++ }
   let documentChange: ((value: { content: { kind: 'text'; text: string } }) => void) | undefined
+  const pluginEvents = new Map<string, Function>()
   const orca = {
+    locale: 'zh-CN',
     on: (_name: string, listener: typeof theme) => { theme = listener; return { dispose() {} } },
     document: { onDidChange: (listener: NonNullable<typeof documentChange>) => {
       documentChange = listener
@@ -74,7 +78,7 @@ async function editorHarness(progressRequest?: Promise<{ progress: { sentenceInd
       return { dispose() {} }
     } },
     plugin: {
-      on: () => ({ dispose() {} }),
+      on: (name: string, listener: Function) => { pluginEvents.set(name, listener); return { dispose() {} } },
       request: async (name: string) => {
         if (name === 'settings.read') throw new Error('use defaults')
         if (name === 'progress.get') return progressRequest ?? { progress: { sentenceIndex: 1 } }
@@ -104,6 +108,7 @@ async function editorHarness(progressRequest?: Promise<{ progress: { sentenceInd
               toggle() { this.version++; this.status = this.status === 'playing' || this.status === 'loading' ? 'paused' : 'playing'; calls.push({action:'toggle'}); }
               setSpeed() {}
               setProviderOverrides() {}
+              updateSentenceText(i, text) { if (this.sentences[i]) this.sentences[i].text = text }
               dispose() {}
             }`
         }))
@@ -117,8 +122,43 @@ async function editorHarness(progressRequest?: Promise<{ progress: { sentenceInd
     setTimeout, clearTimeout
   })
   await new Promise<void>((resolve) => setImmediate(resolve))
-  return { document, get, root, calls, selection, player, removedRanges: () => removedRanges, getTheme: () => theme, getDocumentChange: () => documentChange }
+  return { document, get, root, calls, selection, player, pluginEvents, removedRanges: () => removedRanges, getTheme: () => theme, getDocumentChange: () => documentChange }
 }
+
+test('Markdown language change updates playback labels without rebuilding the queue', async () => {
+  const h = await editorHarness()
+  h.player.status = 'playing'
+  h.player.index = 1
+  h.player.callbacks.onStateChange({ status: 'playing', currentIndex: 1, total: h.player.sentences.length })
+  const originalSentences = h.player.sentences
+  const originalButton = h.get('or-article').children[0]!.children.at(-1)!.children[0]
+  h.calls.length = 0
+  h.pluginEvents.get('settings.changed')!({ settings: { ...DEFAULT_SETTINGS, language: 'en' } })
+  assert.equal(h.get('or-toggle').attrs['aria-label'], 'Pause')
+  assert.equal(h.player.status, 'playing')
+  assert.equal(h.player.index, 1)
+  assert.equal(h.player.sentences, originalSentences)
+  assert.equal(h.get('or-article').children[0]!.children.at(-1)!.children[0], originalButton)
+  assert.equal(h.calls.some(call => call.action === 'load'), false)
+  h.pluginEvents.get('settings.changed')!({ settings: { ...DEFAULT_SETTINGS, language: 'zh-CN' } })
+  assert.equal(h.get('or-toggle').attrs['aria-label'], '暂停')
+})
+
+test('Markdown changes only generated code notices and leaves matching user text and heading intact', async () => {
+  const h = await editorHarness()
+  h.getDocumentChange()!({ content: { kind: 'text', text: '# 用户标题\n\n（此处省略一段代码）\n\n```\nprint(1)\n```' } })
+  const matching = h.player.sentences.filter((item: { text: string }) => item.text === '（此处省略一段代码）')
+  assert.equal(matching.length, 2)
+  h.player.status = 'playing'; h.player.index = 0; h.calls.length = 0
+  h.pluginEvents.get('settings.changed')!({ settings: { ...DEFAULT_SETTINGS, language: 'en' } })
+  assert.equal(h.get('or-doc-title').textContent, '用户标题')
+  assert.equal(matching[0].text, '（此处省略一段代码）')
+  assert.equal(matching[1].text, '(Code block omitted)')
+  assert.equal(h.player.status, 'playing')
+  assert.equal(h.calls.some(call => call.action === 'load'), false)
+  h.pluginEvents.get('settings.changed')!({ settings: { ...DEFAULT_SETTINGS, language: 'zh-CN' } })
+  assert.equal(matching[1].text, '（此处省略一段代码）')
+})
 
 for (const interact of [false, true]) {
   test(`delayed Markdown progress ${interact ? 'cannot override play then stop' : 'restores without interaction'}`, async () => {

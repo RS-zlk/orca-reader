@@ -21,6 +21,40 @@ class FakeAudio {
   removeAttribute() { this.src='' }
 }
 
+test('changing a generated future sentence cancels stale prefetch without interrupting or issuing a new request', async () => {
+  Object.assign(globalThis, { Audio: FakeAudio, requestAnimationFrame: () => 1, cancelAnimationFrame: () => {} })
+  FakeAudio.instances = []
+  const calls: Array<{text:string; signal?:AbortSignal; pending:ReturnType<typeof deferred<typeof result>>}> = []
+  const player = new OrcaAudioPlayer((text, _overrides, signal) => {
+    const pending = deferred<typeof result>(); calls.push({text, signal, pending}); return pending.promise
+  })
+  player.load([{id:0,text:'Playing'}, {id:1,text:'（此处省略一段代码）'}, {id:2,text:'（此处省略一段代码）'}])
+  const current = player.play()
+  assert.deepEqual(calls.map(call => call.text), ['Playing','（此处省略一段代码）','（此处省略一段代码）'])
+  player.updateSentenceText(1, '(Code block omitted)')
+  assert.equal(calls[1]!.signal!.aborted, true)
+  assert.equal(calls[2]!.signal!.aborted, false)
+  player.updateSentenceText(1, '（此处省略一段代码）')
+  player.updateSentenceText(1, '(Code block omitted)')
+  assert.equal(calls.length, 3)
+  assert.equal(player.getState().currentIndex, 0)
+  calls[1]!.pending.resolve(result)
+  calls[0]!.pending.resolve(result)
+  await flush()
+  const audio = FakeAudio.instances[0]!
+  audio.metadata(); await flush(); audio.pendingPlay.resolve(); await current
+  assert.equal(player.getState().status, 'playing')
+  assert.equal(calls.length, 3)
+  const next = player.jumpTo(1, true)
+  await flush()
+  assert.equal(calls[3]!.text, '(Code block omitted)')
+  calls[3]!.pending.resolve(result); await flush()
+  const nextAudio = FakeAudio.instances[1]!
+  nextAudio.metadata(); await flush(); nextAudio.pendingPlay.resolve(); await next
+  assert.equal(player.getState().currentIndex, 1)
+  player.dispose()
+})
+
 test('late synth and metadata after pause cannot start playback', async () => {
   Object.assign(globalThis, { Audio: FakeAudio, requestAnimationFrame: () => 1, cancelAnimationFrame: () => {} })
   FakeAudio.instances=[]

@@ -139,6 +139,14 @@ test('marks code placeholders when splitting', () => {
   assert.ok(!placeholder?.text.includes('let a'))
 })
 
+test('records generated notices without classifying identical document text as generated', () => {
+  const chunks = splitIntoSentences('（此处省略一段代码）\n\n```\nuser code\n```', { stripMarkdown: true })
+  assert.equal(chunks.length, 2)
+  assert.equal(chunks[0]?.text, chunks[1]?.text)
+  assert.equal(chunks[0]?.generatedCodeParts, undefined)
+  assert.ok(chunks[1]?.generatedCodeParts)
+})
+
 test('attaches markdown headings to following chunks', () => {
   const markdown = '# 第一章\n\n内容一。\n\n## 小节\n\n内容二。'
   const chunks = splitIntoSentences(markdown, { stripMarkdown: true })

@@ -10,6 +10,7 @@ import { readSystemClipboard } from './platform/clipboard.ts'
 import { readAllowedFileChunk, scanWorkspaceDocs } from './platform/workspace-docs.ts'
 import { OrcaAgentReader } from './agent/reader.ts'
 import { PdfViewStore } from './pdf-view-store.ts'
+import { resolveLocale, t, translateExistingMessage } from '../shared/i18n.ts'
 
 const sharedSynthesis = new SharedRequests<import('./tts/types.ts').SynthesizeResult>()
 const MAX_SYNTHESIS_CHARS = 2000
@@ -38,8 +39,10 @@ function mergeSettings(raw: Record<string, JsonValue> | undefined): ReaderSettin
 
   const rawProvider = str('provider', DEFAULT_SETTINGS.provider) as TtsProviderId
   const rawFishModel = str('fishModel', DEFAULT_SETTINGS.fishModel) as FishAudioModel
+  const rawLanguage = str('language', DEFAULT_SETTINGS.language)
 
   return {
+    language: rawLanguage === 'zh-CN' || rawLanguage === 'en' ? rawLanguage : 'auto',
     provider: VALID_PROVIDERS.has(rawProvider) ? rawProvider : DEFAULT_SETTINGS.provider,
     fishApiKey: str('fishApiKey', DEFAULT_SETTINGS.fishApiKey),
     fishModel: VALID_FISH_MODELS.has(rawFishModel) ? rawFishModel : DEFAULT_SETTINGS.fishModel,
@@ -121,9 +124,20 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   const lastDeliveredReplyHash = new Map<string, string>()
   const agentGenerations = new Map<string, number>()
   let statusBarSeq = 0
+  let hostLocale: string | undefined
+  let lastStatus: PlaybackStateReport | null = null
+  const locale = () => resolveLocale(settings.language, hostLocale)
+  const localizeError = (error: unknown): unknown => {
+    if (error instanceof Error && error.name !== 'AbortError') {
+      const current = locale()
+      error.message = translateExistingMessage(translateExistingMessage(error.message, 'zh-CN', current), 'en', current)
+    }
+    return error
+  }
   let statusBarQueue: Promise<void> = Promise.resolve()
 
   const updateStatusBar = (report: PlaybackStateReport | null): Promise<void> => {
+    lastStatus = report
     const seq = ++statusBarSeq
     const update = async (): Promise<void> => {
     if (seq !== statusBarSeq) return
@@ -135,7 +149,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
           icon: 'play',
           text: 'Reader for Orca',
           tone: 'neutral',
-          tooltip: 'Reader for Orca — 点击播放/暂停'
+          tooltip: `Reader for Orca — ${t(locale(), 'statusHint')}`
         })
         return
       }
@@ -147,13 +161,13 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
           : report.status === 'loading'
             ? 'warning'
             : 'neutral'
-      const prefix = report.status === 'loading' ? '加载 ' : report.status === 'paused' ? '暂停 ' : ''
+      const prefix = report.status === 'loading' ? `${t(locale(), 'statusLoading')} ` : report.status === 'paused' ? `${t(locale(), 'statusPaused')} ` : ''
       await orca.host.call('statusBar.update', {
         id: STATUS_BAR_ID,
         icon,
         text: `${prefix}${pos}`,
         tone,
-        tooltip: `${report.sourceTitle} (${pos}) — 点击播放/暂停`
+        tooltip: `${report.sourceTitle} (${pos}) — ${t(locale(), 'statusHint')}`
       })
     } catch {
       // Status bar updates are best-effort.
@@ -183,6 +197,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
         await cache.setMaxBytes(next.cacheMaxMb * 1024 * 1024)
       }
       orca.panels.post('settings.changed', { settings })
+      void updateStatusBar(lastStatus)
     } catch (err) {
       orca.log(`Settings sync failed: ${String(err)}`)
     }
@@ -274,11 +289,11 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   orca.panels.handle('tts.synthesize', async (input, context) => {
     const text = (input?.text ?? '').trim()
     if (!text) {
-      throw Object.assign(new Error('待朗读文本不能为空'), { code: 'invalid_params' })
+      throw Object.assign(new Error(t(locale(), 'emptySpeech')), { code: 'invalid_params' })
     }
     if (text.length > MAX_SYNTHESIS_CHARS) {
       throw Object.assign(
-        new Error(`单句长度 ${text.length} 超过上限 ${MAX_SYNTHESIS_CHARS} 字符，请先分句`),
+        new Error(t(locale(), 'tooLong', { length: text.length, max: MAX_SYNTHESIS_CHARS })),
         { code: 'invalid_params' }
       )
     }
@@ -315,8 +330,11 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
         }
       }
       if (upstreamSignal.aborted) throw new DOMException('Aborted', 'AbortError')
+      if (providerId === 'fish-audio' && !settings.fishApiKey.trim()) throw new Error(t(locale(), 'fishKeyMissing'))
       const provider = getProvider(registry, providerId)
-      const result = await provider.synthesize(text, settings, { model, voice, speed }, upstreamSignal)
+      let result: Awaited<ReturnType<typeof provider.synthesize>>
+      try { result = await provider.synthesize(text, settings, { model, voice, speed }, upstreamSignal) }
+      catch (error) { throw localizeError(error) }
       if (upstreamSignal.aborted) throw new DOMException('Aborted', 'AbortError')
       if (!input.skipCache) {
         void cache.set(cacheKey, result).catch(err => orca.log(`Cache write error: ${String(err)}`))
@@ -342,6 +360,14 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     return { settings }
   })
 
+  orca.panels.handle('locale.report', async (input) => {
+    if (typeof input?.locale === 'string' && input.locale.length <= 128) {
+      hostLocale = input.locale
+      void updateStatusBar(lastStatus)
+    }
+    return { ok: true as const }
+  })
+
   orca.panels.handle('settings.update', async (input) => {
     const patch = input?.patch ?? {}
     for (const [key, value] of Object.entries(patch)) {
@@ -356,6 +382,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       await cache.setMaxBytes(settings.cacheMaxMb * 1024 * 1024)
     }
     orca.panels.post('settings.changed', { settings })
+    void updateStatusBar(lastStatus)
     return { settings }
   })
 
@@ -436,7 +463,8 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
 
   orca.panels.handle('files.readChunk', async (input) => {
     const { allLocalPaths } = await resolveWorkspaces()
-    return readAllowedFileChunk(input.fullPath, allLocalPaths, input.offset, input.length)
+    try { return await readAllowedFileChunk(input.fullPath, allLocalPaths, input.offset, input.length) }
+    catch (error) { throw localizeError(error) }
   })
 
   // -------------------------------------------------------------------------
@@ -471,17 +499,17 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     try {
       const text = await readSystemClipboard()
       if (!text) {
-        await notify('Reader for Orca', '剪贴板为空，请先复制需要朗读的文字。')
+        await notify('Reader for Orca', t(locale(), 'clipboardEmpty'))
         return
       }
       orca.panels.post('reader.speakText', {
         text,
-        title: '剪贴板内容',
+        title: t(locale(), 'clipboardTitle'),
         source: 'clipboard',
         autoPlay: true
       })
     } catch (err) {
-      await notify('Reader for Orca', `读取剪贴板失败：${err instanceof Error ? err.message : String(err)}`)
+      await notify('Reader for Orca', t(locale(), 'clipboardFailed', { error: err instanceof Error ? err.message : String(err) }))
     }
   })
 
@@ -489,7 +517,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     try {
       const replies = await agentReader.listLatestReplies(6)
       if (replies.length === 0) {
-        await notify('Reader for Orca', '未找到可朗读的大模型回复。')
+        await notify('Reader for Orca', t(locale(), 'agentEmpty'))
         return
       }
       const preferred =
@@ -498,12 +526,12 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
           : undefined) ?? replies[0]!
       orca.panels.post('reader.speakText', {
         text: preferred.text,
-        title: preferred.title || '大模型回复',
+        title: preferred.title || t(locale(), 'agentTitle'),
         source: 'agent',
         autoPlay: true
       })
     } catch (err) {
-      await notify('Reader for Orca', `读取大模型回复失败：${err instanceof Error ? err.message : String(err)}`)
+      await notify('Reader for Orca', t(locale(), 'agentFailed', { error: err instanceof Error ? err.message : String(err) }))
     }
   })
 

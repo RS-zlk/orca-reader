@@ -1,3 +1,4 @@
+import { applyI18nToDom, resolveLocale, t, translateExistingMessage, type Locale } from "../../shared/i18n.ts"
 import { TextCMapReaderFactory } from '../../shared/pdf-cmaps.ts'
 import { docKeyForPdfBytes } from '../../shared/doc-key.ts'
 import '../../src/protocol.ts'
@@ -5,8 +6,9 @@ import * as pdfjsLib from 'pdfjs-dist'
 import type { PDFDocumentProxy, PDFPageProxy, TextItem } from 'pdfjs-dist/types/src/display/api.js'
 import { OrcaAudioPlayer } from '../../shared/audio-player.ts'
 import { HEADPHONES, paragraphPositions, setParagraphButton } from '../../shared/paragraph-buttons.ts'
+import { setupOptionsPopover } from '../../shared/options-popover.ts'
 import { splitIntoSentences } from '../../src/text/splitter.ts'
-import type { ReaderSettings, TtsProviderId } from '../../src/tts/types.ts'
+import { DEFAULT_SETTINGS, type ReaderSettings, type TtsProviderId } from '../../src/tts/types.ts'
 import type { PdfView } from '../../src/protocol.ts'
 import { parsePdfView } from '../../src/pdf-view-store.ts'
 import { extractSingleColumnChinesePage, normalizePdfStr, type PdfSentence, type PdfTextItemLike, type PdfCharSpanRef, type PdfParagraph } from './pdf-text.ts'
@@ -16,6 +18,8 @@ const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as
 const stack=el<HTMLDivElement>('pages-stack'), scrollArea=el<HTMLDivElement>('scroll-area'), notice=el<HTMLDivElement>('notice')
 const pageInput=el<HTMLInputElement>('page'), filter=el<HTMLInputElement>('filter'), invert=el<HTMLInputElement>('invert'), autoScroll=el<HTMLInputElement>('scroll')
 const speed=el<HTMLSelectElement>('speed'), provider=el<HTMLSelectElement>('provider'), popover=el<HTMLDivElement>('popover')
+setupOptionsPopover(el<HTMLButtonElement>('options-toggle'), el<HTMLElement>('options-panel'))
+let locale: Locale = resolveLocale("auto", orca.locale)
 let pdf: PDFDocumentProxy | null=null, pages: Page[] = [], sentences: PdfSentence[] = [], docKey='', generation=0, zoom=1, selectionMode=false, selectedText='', selectedIndex=0
 let observer: IntersectionObserver | null=null
 let zoomMode: 'manual' | 'fit-width' | 'fit-page' = 'fit-width'
@@ -76,14 +80,14 @@ function evictPages(protectedPage?:Page) {
   }
 }
 interface Page { number:number; page:PDFPageProxy; items: PdfTextItemLike[]; element:HTMLDivElement; row:HTMLDivElement; gutter:HTMLDivElement; paragraphs: Array<{ para: PdfParagraph; start:number; end:number; button:HTMLButtonElement }>; rendered:boolean; renderedZoom:number; rendering:Promise<void>|null; intersecting:boolean; used:number }
-function updateParagraphButtons(status:string,index:number) { for(const p of pages) for(const item of p.paragraphs) setParagraphButton(item.button,status,!selectionMode && index>=item.start && index<=item.end) }
+function updateParagraphButtons(status:string,index:number) { for(const p of pages) for(const item of p.paragraphs) setParagraphButton(item.button,status,!selectionMode && index>=item.start && index<=item.end,locale) }
 const report = (status: 'idle'|'loading'|'playing'|'paused', index:number,total:number) => { void orca.plugin.request('playback.report',{status,sourceTitle:'PDF',currentIndex:index,totalSentences:total,surface:'pdf-reader'}).catch(()=>{}) }
 type IconStatus = 'idle'|'loading'|'playing'|'paused'
 const ICON_PLAY=`<svg width="15" height="15" viewBox="0 0 15 15" fill="currentColor" aria-hidden="true"><path d="M4 2.9 a .7 .7 0 0 1 1.06 -.6 l 7.1 4.4 a .7 .7 0 0 1 0 1.2 l -7.1 4.4 A .7 .7 0 0 1 4 12.1 V2.9 Z"/></svg>`
 const ICON_PAUSE=`<svg width="15" height="15" viewBox="0 0 15 15" fill="currentColor" aria-hidden="true"><rect x="3" y="2.5" width="3.4" height="10" rx="0.7"/><rect x="8.6" y="2.5" width="3.4" height="10" rx="0.7"/></svg>`
 const ICON_LOADING=`<svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.1" stroke-dasharray="24 32"><animateTransform attributeName="transform" type="rotate" from="0 7.5 7.5" to="360 7.5 7.5" dur="0.8s" repeatCount="indefinite"/></circle></svg>`
 function setPlayIcon(button:HTMLButtonElement,status:IconStatus) {
-  const [icon,label]=status==='loading'?[ICON_LOADING,'加载中…']:status==='playing'?[ICON_PAUSE,'暂停']:status==='paused'?[ICON_PLAY,'继续']:[ICON_PLAY,'播放']
+  const [icon,label]=status==='loading'?[ICON_LOADING,t(locale,'loading')]:status==='playing'?[ICON_PAUSE,t(locale,'pause')]:status==='paused'?[ICON_PLAY,t(locale,'resume')]:[ICON_PLAY,t(locale,'play')]
   button.innerHTML=icon
   button.title=label
   button.setAttribute('aria-label',label)
@@ -101,7 +105,8 @@ const player=new OrcaAudioPlayer((text,overrides,signal)=>orca.plugin.request('t
 })
 let settingsSignature=''
 function applySettings(settings:ReaderSettings) {
- provider.value=settings.provider; speed.value=String(settings.speed); filter.checked=settings.filterPdfHeaderFooter; player.setSpeed(settings.speed)
+ const previousLocale=locale;locale=resolveLocale(settings.language,orca.locale);notice.textContent=translateExistingMessage(notice.textContent??'',previousLocale,locale);document.documentElement.lang=locale;applyI18nToDom(locale);const current=player.getState();setPlayIcon(el<HTMLButtonElement>('play'),current.status);updateParagraphButtons(current.status,current.currentIndex)
+ provider.value=settings.provider; speed.value=String(settings.speed); filter.checked=settings.filterPdfHeaderFooter; if(current.speed!==settings.speed)player.setSpeed(settings.speed)
  const voice=settings.provider==='fish-audio'?settings.fishReferenceId:settings.provider==='edge-tts'?settings.edgeVoice:settings.provider==='openai-compat'?settings.openaiVoice:settings.macosVoice
  const model=settings.provider==='fish-audio'?settings.fishModel:settings.provider==='openai-compat'?settings.openaiModel:undefined
  const baseUrl=settings.provider==='fish-audio'?settings.fishBaseUrl:settings.provider==='openai-compat'?settings.openaiBaseUrl:undefined
@@ -116,7 +121,7 @@ async function renderPage(p:Page) {
  p.used=++clock; if(p.rendered && p.renderedZoom===zoom)return; if(p.rendering){await p.rendering; if(!p.rendered || p.renderedZoom!==zoom)return renderPage(p); return}
  const revision=generation; const currentZoom=zoom
  p.rendering=(async()=>{ const viewport=p.page.getViewport({scale:currentZoom}); const canvas=document.createElement('canvas');canvas.className='or-pdf-canvas'; const ratio=window.devicePixelRatio||1;canvas.width=Math.ceil(viewport.width*ratio);canvas.height=Math.ceil(viewport.height*ratio);canvas.style.width=`${viewport.width}px`;canvas.style.height=`${viewport.height}px`
- const ctx=canvas.getContext('2d');if(!ctx)throw new Error('无法创建 PDF 画布')
+ const ctx=canvas.getContext('2d');if(!ctx)throw new Error(t(locale,'pdfCanvasError'))
  await p.page.render({canvasContext:ctx,viewport,transform:[ratio,0,0,ratio,0,0]}).promise
  if(revision!==generation || currentZoom!==zoom)return
  const highlights=document.createElement('div'); highlights.className='or-pdf-highlight-layer';const layer=document.createElement('div');layer.className='or-pdf-text-layer'
@@ -131,10 +136,10 @@ function draw(pageNumber:number,refs:PdfCharSpanRef[],className:string) { for(co
 async function showSentence(sentence:PdfSentence,shouldScroll:boolean) {const p=pages[sentence.pageNumber-1];if(!p)return;await renderPage(p);if(sentences[player.getState().currentIndex]!==sentence || selectionMode)return;draw(sentence.pageNumber,sentence.spans,'or-pdf-sentence-box');if(shouldScroll && autoScroll.checked)(p.element.querySelector('.or-pdf-sentence-box')??p.element).scrollIntoView({behavior:'smooth',block:'center',inline:'nearest'})}
 function fullPlayback(index:number) { if(!sentences.length)return; if(selectionMode){selectionMode=false;player.load(sentences,index)} void player.jumpTo(index,true) }
 function indexFor(node:Node|null, offset=0):number {const element=node instanceof Element?node:node?.parentElement;const span=element?.closest<HTMLElement>('[data-item-index]');const page=span?.closest<HTMLElement>('[data-page]');if(!span||!page)return -1;const item=Number(span.dataset.itemIndex), num=Number(page.dataset.page);const idx=sentences.findIndex(s=>s.pageNumber===num&&s.spans.some(r=>r.itemIndex===item&&offset>=r.startInItem&&offset<r.endInItem));return idx>=0?idx:sentences.findIndex(s=>s.pageNumber===num&&s.spans.some(r=>r.itemIndex===item)) }
-async function load(bytes:ArrayBuffer) { flushView();const revision=++generation;wakeVisibilityWaiters();viewReady=false;viewRevision=0;restoringView=false;viewDirty=false;expectedScroll=null;selectionMode=false;pageInput.value='1';player.stop();observer?.disconnect();pages=[];sentences=[];stack.replaceChildren();showNotice('正在读取 PDF…'); const data=new Uint8Array(bytes.slice(0));docKey=docKeyForPdfBytes(data);const currentKey=docKey;zoomMode='fit-width';zoom=1;try {const loaded=await pdfjsLib.getDocument({data,isEvalSupported:false,cMapUrl:'./vendor/cmaps/',cMapPacked:true,CMapReaderFactory:TextCMapReaderFactory,useWorkerFetch:false}).promise;if(revision!==generation){void loaded.destroy();return} const prev=pdf;pdf=loaded;void prev?.destroy();el('pages').textContent=String(loaded.numPages);pageInput.max=String(loaded.numPages);observer=new IntersectionObserver(entries=>{for(const entry of entries){const p=pages[Number((entry.target as HTMLElement).dataset.page)-1];if(!p)continue;p.intersecting=entry.isIntersecting;if(entry.isIntersecting)void renderPage(p).catch(e=>showNotice(String(e),true))}evictPages()},{root:scrollArea,rootMargin:'800px'});
+async function load(bytes:ArrayBuffer) { flushView();const revision=++generation;wakeVisibilityWaiters();viewReady=false;viewRevision=0;restoringView=false;viewDirty=false;expectedScroll=null;selectionMode=false;pageInput.value='1';player.stop();observer?.disconnect();pages=[];sentences=[];stack.replaceChildren();showNotice(t(locale,'pdfLoading')); const data=new Uint8Array(bytes.slice(0));docKey=docKeyForPdfBytes(data);const currentKey=docKey;zoomMode='fit-width';zoom=1;try {const loaded=await pdfjsLib.getDocument({data,isEvalSupported:false,cMapUrl:'./vendor/cmaps/',cMapPacked:true,CMapReaderFactory:TextCMapReaderFactory,useWorkerFetch:false}).promise;if(revision!==generation){void loaded.destroy();return} const prev=pdf;pdf=loaded;void prev?.destroy();el('pages').textContent=String(loaded.numPages);pageInput.max=String(loaded.numPages);observer=new IntersectionObserver(entries=>{for(const entry of entries){const p=pages[Number((entry.target as HTMLElement).dataset.page)-1];if(!p)continue;p.intersecting=entry.isIntersecting;if(entry.isIntersecting)void renderPage(p).catch(e=>showNotice(String(e),true))}evictPages()},{root:scrollArea,rootMargin:'800px'});
  for(let n=1;n<=loaded.numPages;n++){const page=await loaded.getPage(n);const content=await page.getTextContent();if(revision!==generation)return;const element=document.createElement('div');element.className='or-pdf-page';element.dataset.page=String(n);const items=content.items.map(item=>'str' in item ? item as TextItem : ({str:'',transform:[1,0,0,1,0,0],width:0,height:0}));const row=document.createElement('div');row.className='or-pdf-page-row';const gutter=document.createElement('div');gutter.className='or-pdf-gutter';row.append(gutter,element);const p:Page={number:n,page,items,element,row,gutter,paragraphs:[],rendered:false,renderedZoom:zoom,rendering:null,intersecting:false,used:0};pages.push(p);layoutPage(p);stack.append(row);observer.observe(element)}
  if(pages.length && viewRevision===0 && !document.hidden && scrollArea.clientWidth>0 && scrollArea.clientHeight>0)applyZoom(computeFitZoom('fit-width'),{mode:'fit-width',debounceRenderMs:0,internal:true});
- rebuildSentences();loadedBytes=requestedBytes?.slice()??null;showNotice(sentences.length?'':'没有可朗读的文本');const interactionVersion=player.getInteractionVersion(), initialViewRevision=0
+ rebuildSentences();loadedBytes=requestedBytes?.slice()??null;showNotice(sentences.length?'':t(locale,'pdfEmpty'));const interactionVersion=player.getInteractionVersion(), initialViewRevision=0
  const viewPromise=orca.plugin.request('pdf-view.get',{docKey:currentKey}).catch(()=>null)
  const progressPromise=orca.plugin.request('progress.get',{docKey:currentKey}).catch(()=>null)
  const viewResult=await viewPromise;if(revision!==generation)return
@@ -152,11 +157,12 @@ async function load(bytes:ArrayBuffer) { flushView();const revision=++generation
  if(revision!==generation)return
  viewReady=true;if(viewRevision!==initialViewRevision)scheduleView()
  const result=await progressPromise;if(!canRestore())return
- if(result?.progress && sentences.length){const index=Math.max(0,Math.min(sentences.length-1,result.progress.sentenceIndex));await player.jumpTo(index,false);if(revision!==generation || viewRevision!==initialViewRevision)return;const progressVersion=player.getInteractionVersion();if(!view){const target=pages[(result.progress.page??sentences[index]!.pageNumber)-1];if(target){await renderPage(target);if(revision===generation && viewRevision===initialViewRevision && player.getInteractionVersion()===progressVersion)target.element.scrollIntoView({block:'center'})}}showNotice('已恢复上次阅读位置')}
- }catch(e){if(revision===generation){requestedBytes=null;loadedBytes=null;showNotice(`PDF 加载失败：${String(e)}`,true)}}}
+ if(result?.progress && sentences.length){const index=Math.max(0,Math.min(sentences.length-1,result.progress.sentenceIndex));await player.jumpTo(index,false);if(revision!==generation || viewRevision!==initialViewRevision)return;const progressVersion=player.getInteractionVersion();if(!view){const target=pages[(result.progress.page??sentences[index]!.pageNumber)-1];if(target){await renderPage(target);if(revision===generation && viewRevision===initialViewRevision && player.getInteractionVersion()===progressVersion)target.element.scrollIntoView({block:'center'})}}showNotice(t(locale,'pdfRestored'))}
+ }catch(e){if(revision===generation){requestedBytes=null;loadedBytes=null;showNotice(t(locale,'pdfFailed',{error:String(e)}),true)}}}
+void orca.plugin.request('locale.report',{locale:orca.locale || (typeof navigator !== 'undefined' ? navigator.language : '')}).catch(()=>{})
 const disposables=[orca.on('theme',({colorScheme})=>{document.documentElement.classList.toggle('dark',colorScheme==='dark');document.documentElement.classList.toggle('light',colorScheme==='light')})]
 const documentDisposable=orca.document?.onDidChange(doc=>{if(doc.content.kind!=='bytes')return;const bytes=new Uint8Array(doc.content.bytes);if(sameBytes(requestedBytes,bytes) || (!requestedBytes && sameBytes(loadedBytes,bytes)))return;requestedBytes=bytes.slice();void load(doc.content.bytes)});if(documentDisposable)disposables.push(documentDisposable)
-void orca.plugin.request('settings.read',{}).then(({settings})=>{const old=filter.checked;applySettings(settings);if(old!==filter.checked && pages.length)rebuildSentences(player.getState().currentIndex)}).catch(()=>{})
+void orca.plugin.request('settings.read',{}).then(({settings})=>{const old=filter.checked;applySettings(settings);if(old!==filter.checked && pages.length)rebuildSentences(player.getState().currentIndex)}).catch(()=>{applySettings(DEFAULT_SETTINGS)})
 disposables.push(orca.plugin.on('settings.changed',({settings})=>{const old=filter.checked;applySettings(settings);if(old!==filter.checked)rebuildSentences(player.getState().currentIndex)}))
 disposables.push(orca.plugin.on('transport.command',({action})=>{if(action==='toggle')void player.toggle();else transport(action)}))
 function transport(action:'stop'|'next'|'prev') { if(selectionMode){selectionMode=false;player.load(sentences,selectedIndex)} if(action==='stop')player.stop();else if(action==='next')void player.next();else void player.prev() }

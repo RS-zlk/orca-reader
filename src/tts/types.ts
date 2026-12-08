@@ -1,6 +1,7 @@
 export type TtsProviderId = 'fish-audio' | 'edge-tts' | 'openai-compat' | 'macos-say'
 
 export type FishAudioModel = 's3-pro' | 's2-pro' | 's2.1-pro' | 's3-pro-free'
+import type { LanguageSetting } from '../../shared/i18n.ts'
 
 export interface WordTiming {
   /** Spoken word or token text */
@@ -15,6 +16,7 @@ export interface WordTiming {
 }
 
 export interface ReaderSettings {
+  language: LanguageSetting
   provider: TtsProviderId
   fishApiKey: string
   fishModel: FishAudioModel
@@ -34,6 +36,7 @@ export interface ReaderSettings {
 }
 
 export const DEFAULT_SETTINGS: ReaderSettings = {
+  language: 'auto',
   provider: 'fish-audio',
   fishApiKey: '',
   fishModel: 's3-pro',

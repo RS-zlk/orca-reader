@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { runInNewContext } from 'node:vm'
 import { build } from 'esbuild'
+import { DEFAULT_SETTINGS } from '../src/tts/types.ts'
 
 type EventFn = (event:any)=>void
 class Element {
@@ -36,7 +37,8 @@ async function harness(dense=false, views=new Map<string,any>(), delayedView?:Re
   if(dense) samplePages[0]=Array.from({length:15},(_,i)=>({str:`第${i}段。`,transform:[1,0,0,2,10+i*4,185-i*4],width:12,height:2}))
   const page=(i:number)=>({view:[0,100,300,200],getViewport:({scale}:{scale:number})=>({width:300*scale,height:100*scale,transform:[scale,0,0,-scale,0,200*scale]}),getTextContent:async()=>({items:samplePages[i]}),render:()=>({promise:Promise.resolve()}),cleanup(){}})
   const saves:Array<{docKey:string;view:any}>=[];let viewGets=0
-  const host={ on:()=>({dispose(){}}), document:{onDidChange:(fn:EventFn)=>{change=fn;fn({content:{kind:'bytes',bytes:new ArrayBuffer(3)}});return {dispose(){}}}},plugin:{on:()=>({dispose(){}}),request:(name:string,input:any)=>name==='progress.get'?progress.promise:name==='settings.read'?Promise.reject(Error('defaults')):name==='pdf-view.get'?((viewGets++===0 && delayedView)?delayedView.promise:Promise.resolve({view:views.get(input.docKey)??null})):name==='pdf-view.save'?(saves.push(input),views.set(input.docKey,input.view),Promise.resolve({ok:true})):Promise.resolve({})}}
+  const pluginEvents=new Map<string,EventFn>()
+  const host={ locale:'zh-CN', on:()=>({dispose(){}}), document:{onDidChange:(fn:EventFn)=>{change=fn;fn({content:{kind:'bytes',bytes:new ArrayBuffer(3)}});return {dispose(){}}}},plugin:{on:(name:string,fn:EventFn)=>{pluginEvents.set(name,fn);return {dispose(){}}},request:(name:string,input:any)=>name==='progress.get'?progress.promise:name==='settings.read'?Promise.reject(Error('defaults')):name==='pdf-view.get'?((viewGets++===0 && delayedView)?delayedView.promise:Promise.resolve({view:views.get(input.docKey)??null})):name==='pdf-view.save'?(saves.push(input),views.set(input.docKey,input.view),Promise.resolve({ok:true})):Promise.resolve({})}}
   const loadControls:{deferred?:ReturnType<typeof deferred<any>>;fail?:boolean}={}
   const pdf={GlobalWorkerOptions:{},Util:{transform:(a:number[],b:number[])=>[a[0],a[1],a[2],a[3],a[0]!*b[4]!+a[2]!*b[5]!+a[4]!,a[1]!*b[4]!+a[3]!*b[5]!+a[5]!]},getDocument:()=>{loadCount++;const loaded={numPages:2,getPage:async(n:number)=>page(n-1),destroy(){}};const pending=loadControls.deferred;delete loadControls.deferred;const fail=loadControls.fail;delete loadControls.fail;return {promise:fail?Promise.reject(Error('fake PDF failure')):pending?pending.promise.then(()=>loaded):Promise.resolve(loaded)} }}
   const bundle=await build({entryPoints:['editor/pdf/editor.ts'],bundle:true,write:false,platform:'browser',format:'iife',plugins:[{name:'fakes',setup(b){
@@ -55,8 +57,19 @@ async function harness(dense=false, views=new Map<string,any>(), delayedView?:Re
   runInNewContext(bundle.outputFiles[0]!.text,{document:doc,window:win,orca:host,pdf,calls,setInstance:(p:any)=>{instance=p},Element,Node:Element,IntersectionObserver:class{observe(){} disconnect(){}},ResizeObserver:class{constructor(cb:()=>void){resize=cb} observe(){} disconnect(){}},requestAnimationFrame:()=>1,cancelAnimationFrame(){},setTimeout,clearTimeout,Uint8Array,ArrayBuffer,console})
   for(let i=0;i<5;i++)await tick()
   const buttons=()=>get('pages-stack').children.map(row=>row.children[0]!.children[0]!.children)
-  return {get,doc,win,progress,calls,buttons,player:instance,change,resize,saves,views,loadControls,loads:()=>loadCount}
+  return {get,doc,win,progress,calls,buttons,player:instance,pluginEvents,change,resize,saves,views,loadControls,loads:()=>loadCount}
 }
+
+test('PDF language change preserves active playback, paragraph controls and view',async()=>{
+ const h=await harness();const button=h.buttons()[0]![0]!;button.dispatch('click');assert.equal(h.player.status,'playing')
+ h.get('scroll-area').scrollTop=42;const before=h.player.sentences;const zoom=h.get('zoom').textContent;const count=h.calls.length
+ h.pluginEvents.get('settings.changed')!({settings:{...DEFAULT_SETTINGS,language:'en'}})
+ assert.equal(h.get('play').attrs['aria-label'],'Pause');assert.equal(button.attrs['aria-label'],'Pause reading')
+ assert.equal(h.player.status,'playing');assert.equal(h.player.sentences,before);assert.equal(h.buttons()[0]![0],button)
+ assert.equal(h.get('scroll-area').scrollTop,42);assert.equal(h.get('zoom').textContent,zoom);assert.equal(h.calls.length,count)
+ h.pluginEvents.get('settings.changed')!({settings:{...DEFAULT_SETTINGS,language:'zh-CN'}})
+ assert.equal(h.get('play').attrs['aria-label'],'暂停');h.progress.resolve(null)
+})
 
 test('PDF paragraphs use page-local indices mapped to global queue; body and Space do not toggle',async()=>{
   const h=await harness();const buttons=h.buttons();assert.deepEqual(buttons.map(b=>b.length),[2,2]);assert.ok(Math.abs(parseFloat(buttons[0]![0]!.style.top)-20*(734/300))<0.01)

@@ -20,9 +20,13 @@ export interface SentenceChunk {
   heading?: string
   /** True when the chunk only announces a skipped code block */
   isCodePlaceholder?: boolean
+  /** Provenance of generated code notices; ordinary document text is always a string part. */
+  generatedCodeParts?: Array<string | { language: string }>
 }
 
 export interface SplitOptions {
+  /** Language for generated spoken notices, not for the document's own text. */
+  locale?: 'zh-CN' | 'en'
   /** Maximum number of characters per spoken sentence. Defaults to 260. */
   maxChars?: number
   /** Replace fenced code blocks with a spoken placeholder. Defaults to true. */
@@ -40,8 +44,6 @@ export const DEFAULT_MAX_CHARS = 260
 const FENCED_CODE_PATTERN = /^```([^\n`]*)\n([\s\S]*?)^```[ \t]*$/gm
 
 const INLINE_TOKEN = '\u0000'
-
-const CODE_PLACEHOLDER_PATTERN = /^（此处省略[^（）]*代码）$/
 
 const ABBREVIATIONS = new Set([
   'al.',
@@ -129,8 +131,9 @@ function isHorizontalRuleLine(line: string): boolean {
   return /^ {0,3}(?:(?:-{3,})|(?:\*{3,})|(?:_ {0,2}){3,}|={3,})[ \t]*$/.test(line)
 }
 
-function codeBlockPlaceholder(langRaw: string): string {
+function codeBlockPlaceholder(langRaw: string, locale: 'zh-CN' | 'en' = 'zh-CN'): string {
   const lang = langRaw.trim().split(/\s+/)[0] ?? ''
+  if (locale === 'en') return lang === '' ? '(Code block omitted)' : `(${lang} code block omitted)`
   return lang === '' ? '（此处省略一段代码）' : `（此处省略一段 ${lang} 代码）`
 }
 
@@ -143,7 +146,7 @@ function codeBlockPlaceholder(langRaw: string): string {
  */
 export function cleanMarkdownForSpeech(
   markdown: string,
-  options: { skipCodeBlocks?: boolean } = {}
+  options: { skipCodeBlocks?: boolean; locale?: 'zh-CN' | 'en' } = {}
 ): string {
   const skipCodeBlocks = options.skipCodeBlocks !== false
   const codeBlocks: string[] = []
@@ -158,7 +161,7 @@ export function cleanMarkdownForSpeech(
         codeBlocks.push(code.replace(/\n+$/, ''))
         return `${INLINE_TOKEN}B${codeBlocks.length - 1}${INLINE_TOKEN}`
       }
-      return codeBlockPlaceholder(langRaw)
+      return codeBlockPlaceholder(langRaw, options.locale)
     }
   )
 
@@ -402,10 +405,30 @@ export function splitIntoSentences(text: string, options: SplitOptions = {}): Se
   const maxChars = normalizeMaxChars(options.maxChars)
   const skipCodeBlocks = options.skipCodeBlocks !== false
 
-  const working =
-    options.stripMarkdown === true
-      ? cleanMarkdownForSpeech(text, { skipCodeBlocks })
-      : replaceCodeBlocks(text.replace(/\r\n?/g, '\n'), skipCodeBlocks)
+  // Replace fenced blocks with unique source markers before cleaning. The markers
+  // cannot collide with document text, so identical user-written phrases remain text.
+  let prefix = 'ORCAREADERCODETOKEN'
+  while (text.includes(prefix)) prefix += 'X'
+  const languages: string[] = []
+  const marked = skipCodeBlocks ? text.replace(FENCED_CODE_PATTERN, (_match, langRaw: string) => {
+    const index = languages.push(langRaw.trim().split(/\s+/)[0] ?? '') - 1
+    return `${prefix}${index}END`
+  }) : text
+  const prepared = options.stripMarkdown === true
+    ? cleanMarkdownForSpeech(marked, { skipCodeBlocks: false, locale: options.locale })
+    : marked.replace(/\r\n?/g, '\n')
+  const generated: Array<{ start: number; end: number; language: string }> = []
+  const tokenPattern = new RegExp(`${prefix}(\\d+)END`, 'g')
+  let working = '', cursor = 0
+  for (const match of prepared.matchAll(tokenPattern)) {
+    working += prepared.slice(cursor, match.index)
+    const language = languages[Number(match[1])]!
+    const start = working.length
+    working += codeBlockPlaceholder(language, options.locale)
+    generated.push({ start, end: working.length, language })
+    cursor = match.index! + match[0].length
+  }
+  working += prepared.slice(cursor)
 
   const pendingHeadings = extractHeadingTexts(text)
   let headingIndex = 0
@@ -433,7 +456,17 @@ export function splitIntoSentences(text: string, options: SplitOptions = {}): Se
     }
     nextId += 1
     if (currentHeading !== undefined) chunk.heading = currentHeading
-    if (CODE_PLACEHOLDER_PATTERN.test(display)) chunk.isCodePlaceholder = true
+    const occurrences = generated.filter(item => item.start >= chunk.startOffset && item.end <= chunk.endOffset)
+    if (occurrences.length) {
+      let offset = chunk.startOffset
+      chunk.generatedCodeParts = []
+      for (const item of occurrences) {
+        chunk.generatedCodeParts.push(working.slice(offset, item.start), { language: item.language })
+        offset = item.end
+      }
+      chunk.generatedCodeParts.push(working.slice(offset, chunk.endOffset))
+      chunk.isCodePlaceholder = occurrences.length === 1 && chunk.startOffset === occurrences[0]!.start && chunk.endOffset === occurrences[0]!.end
+    }
     chunks.push(chunk)
   }
 
@@ -473,10 +506,6 @@ export function splitIntoSentences(text: string, options: SplitOptions = {}): Se
   return chunks
 }
 
-function replaceCodeBlocks(text: string, skipCodeBlocks: boolean): string {
-  if (!skipCodeBlocks) return text
-  return text.replace(
-    FENCED_CODE_PATTERN,
-    (_match: string, langRaw: string): string => codeBlockPlaceholder(langRaw)
-  )
+export function generatedSentenceText(parts: NonNullable<SentenceChunk['generatedCodeParts']>, locale: 'zh-CN' | 'en'): string {
+  return normalizeSpokenWhitespace(parts.map(part => typeof part === 'string' ? part : codeBlockPlaceholder(part.language, locale)).join(''))
 }

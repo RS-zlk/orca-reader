@@ -8,14 +8,14 @@
   </head>
   <body>
     <div class="or-reader-shell">
-      <header class="or-toolbar or-toolbar-compact">
+      <header class="or-toolbar or-toolbar-compact or-reader-toolbar">
         <div class="or-toolbar-group">
           <button
             id="or-toc-toggle"
             class="or-btn or-btn-icon"
             type="button"
-            title="显示 / 隐藏目录"
-            aria-label="显示 / 隐藏目录"
+            title="显示 / 隐藏目录" data-i18n-title="static_4263e9cdd6a1"
+            aria-label="显示 / 隐藏目录" data-i18n-aria-label="static_4263e9cdd6a1"
             aria-expanded="true"
           >
             <svg width="14" height="14" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
@@ -25,19 +25,19 @@
             </svg>
           </button>
           <span id="or-status-dot" class="or-status-dot" data-status="idle"></span>
-          <span id="or-doc-title" class="or-transport-title">Markdown 文档</span>
+          <span id="or-doc-title" class="or-transport-title"><span data-i18n="static_f354cc449ffd">Markdown 文档</span></span>
           <span id="or-progress" class="or-meta-text">0 / 0</span>
         </div>
 
         <div class="or-toolbar-group">
-          <button id="or-prev" class="or-btn or-btn-icon" type="button" title="上一句" aria-label="上一句"><svg width="15" height="15" viewBox="0 0 15 15" fill="currentColor" aria-hidden="true"><rect x="1.5" y="3" width="1.6" height="9" rx="0.6"/><path d="M13 3.4 a .7 .7 0 0 1 1.05 .6 v 6 a .7 .7 0 0 1 -1.05 .6 L6.6 8.1 a .7 .7 0 0 1 0 -1.2 L13 3.4 Z"/></svg></button>
-          <button id="or-toggle" class="or-btn or-btn-icon or-btn-primary" type="button" title="播放" aria-label="播放"><svg width="15" height="15" viewBox="0 0 15 15" fill="currentColor" aria-hidden="true"><path d="M4 2.9 a .7 .7 0 0 1 1.06 -.6 l 7.1 4.4 a .7 .7 0 0 1 0 1.2 l -7.1 4.4 A .7 .7 0 0 1 4 12.1 V2.9 Z"/></svg></button>
-          <button id="or-next" class="or-btn or-btn-icon" type="button" title="下一句" aria-label="下一句"><svg width="15" height="15" viewBox="0 0 15 15" fill="currentColor" aria-hidden="true"><g transform="translate(15,0) scale(-1,1)"><rect x="1.5" y="3" width="1.6" height="9" rx="0.6"/><path d="M13 3.4 a .7 .7 0 0 1 1.05 .6 v 6 a .7 .7 0 0 1 -1.05 .6 L6.6 8.1 a .7 .7 0 0 1 0 -1.2 L13 3.4 Z"/></g></svg></button>
-          <button id="or-stop" class="or-btn or-btn-icon" type="button" title="停止" aria-label="停止"><svg width="15" height="15" viewBox="0 0 15 15" fill="currentColor" aria-hidden="true"><rect x="2.5" y="2.5" width="10" height="10" rx="1.2"/></svg></button>
+          <button id="or-prev" class="or-btn or-btn-icon" type="button" title="上一句" data-i18n-title="static_9127a914b6ee" aria-label="上一句" data-i18n-aria-label="static_9127a914b6ee"><svg width="15" height="15" viewBox="0 0 15 15" fill="currentColor" aria-hidden="true"><rect x="1.5" y="3" width="1.6" height="9" rx="0.6"/><path d="M13 3.4 a .7 .7 0 0 1 1.05 .6 v 6 a .7 .7 0 0 1 -1.05 .6 L6.6 8.1 a .7 .7 0 0 1 0 -1.2 L13 3.4 Z"/></svg></button>
+          <button id="or-toggle" class="or-btn or-btn-icon or-btn-primary" type="button" title="播放" data-i18n-title="static_21925350deba" aria-label="播放" data-i18n-aria-label="static_21925350deba"><svg width="15" height="15" viewBox="0 0 15 15" fill="currentColor" aria-hidden="true"><path d="M4 2.9 a .7 .7 0 0 1 1.06 -.6 l 7.1 4.4 a .7 .7 0 0 1 0 1.2 l -7.1 4.4 A .7 .7 0 0 1 4 12.1 V2.9 Z"/></svg></button>
+          <button id="or-next" class="or-btn or-btn-icon" type="button" title="下一句" data-i18n-title="static_2774dcd2025e" aria-label="下一句" data-i18n-aria-label="static_2774dcd2025e"><svg width="15" height="15" viewBox="0 0 15 15" fill="currentColor" aria-hidden="true"><g transform="translate(15,0) scale(-1,1)"><rect x="1.5" y="3" width="1.6" height="9" rx="0.6"/><path d="M13 3.4 a .7 .7 0 0 1 1.05 .6 v 6 a .7 .7 0 0 1 -1.05 .6 L6.6 8.1 a .7 .7 0 0 1 0 -1.2 L13 3.4 Z"/></g></svg></button>
+          <button id="or-stop" class="or-btn or-btn-icon" type="button" title="停止" data-i18n-title="static_a17f70a8d3d6" aria-label="停止" data-i18n-aria-label="static_a17f70a8d3d6"><svg width="15" height="15" viewBox="0 0 15 15" fill="currentColor" aria-hidden="true"><rect x="2.5" y="2.5" width="10" height="10" rx="1.2"/></svg></button>
         </div>
 
         <div class="or-toolbar-group">
-          <select id="or-speed" class="or-select" aria-label="播放语速" title="播放语速">
+          <select id="or-speed" class="or-select" aria-label="播放语速" data-i18n-aria-label="static_e3f1a503e0fa" title="播放语速" data-i18n-title="static_e3f1a503e0fa">
             <option value="0.75">0.75×</option>
             <option value="1" selected>1×</option>
             <option value="1.25">1.25×</option>
@@ -47,26 +47,29 @@
             <option value="2.5">2.5×</option>
           </select>
 
-          <select id="or-provider" class="or-select" aria-label="TTS 引擎" title="TTS 引擎">
+          <button id="or-options-toggle" class="or-btn or-btn-icon" type="button" aria-controls="or-options" aria-expanded="false" aria-label="选项" title="选项" data-i18n-aria-label="options" data-i18n-title="options">⋯</button>
+          <div id="or-options" class="or-options-popover" hidden>
+          <select id="or-provider" class="or-select" aria-label="TTS 引擎" data-i18n-aria-label="static_10539f487987" title="TTS 引擎" data-i18n-title="static_10539f487987">
             <option value="fish-audio">Fish Audio</option>
             <option value="edge-tts">Edge TTS</option>
-            <option value="openai-compat">OpenAI兼容</option>
+            <option value="openai-compat" data-i18n="static_53c06d41fdec">OpenAI兼容</option>
             <option value="macos-say">macOS</option>
           </select>
 
-          <label class="or-checkbox-label" title="代码块仅朗读一句提示，不逐行朗读">
+          <label class="or-checkbox-label" title="代码块仅朗读一句提示，不逐行朗读" data-i18n-title="static_65ef61d4d608">
             <input id="or-skip-code" type="checkbox" checked />
-            <span>跳过代码</span>
+            <span><span data-i18n="static_749dd4a4b99a">跳过代码</span></span>
           </label>
-          <label class="or-checkbox-label" title="朗读时自动滚动到当前句">
+          <label class="or-checkbox-label" title="朗读时自动滚动到当前句" data-i18n-title="static_c1ad6d264660">
             <input id="or-auto-scroll" type="checkbox" checked />
-            <span>自动滚屏</span>
+            <span><span data-i18n="static_2fb6f72a9630">自动滚屏</span></span>
           </label>
+          </div>
         </div>
       </header>
 
       <div class="or-reader-workspace">
-        <nav id="or-toc-sidebar" class="or-toc-sidebar" aria-label="文档目录">
+        <nav id="or-toc-sidebar" class="or-toc-sidebar" aria-label="文档目录" data-i18n-aria-label="static_863a3341e3a2">
           <ul id="or-toc-list" class="or-toc-list"></ul>
         </nav>
         <main id="or-reader-scroll" class="or-reader-scroll">
@@ -76,8 +79,8 @@
     </div>
 
     <div id="or-selection-popover" class="or-selection-popover" hidden>
-      <button id="or-speak-selection" class="or-btn" type="button">朗读选中</button>
-      <button id="or-read-from-here" class="or-btn" type="button">从此处起读</button>
+      <button id="or-speak-selection" class="or-btn" type="button"><span data-i18n="static_2fed363e6163">朗读选中</span></button>
+      <button id="or-read-from-here" class="or-btn" type="button"><span data-i18n="static_3933b440f5c1">从此处起读</span></button>
     </div>
 
     <script type="module" src="./bundle.js"></script>
