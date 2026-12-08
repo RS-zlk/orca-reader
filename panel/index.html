@@ -1,0 +1,954 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Orca Reader</title>
+    <link rel="stylesheet" href="../shared/styles.css" />
+    <style>
+      .or-panel-shell {
+        position: relative;
+      }
+
+      .or-transport-controls {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-wrap: nowrap;
+      }
+
+      .or-transport-options {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .or-transport-options .or-select {
+        max-width: 112px;
+      }
+
+      .or-tabs {
+        grid-template-columns: repeat(4, 1fr);
+      }
+
+      .or-tab-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .or-tabpanel-docs.is-dragover .or-doc-dropzone {
+        border-color: var(--or-accent);
+        background: color-mix(in srgb, var(--or-accent) 10%, var(--or-surface));
+        color: var(--or-fg);
+      }
+
+      .or-doc-dropzone {
+        padding: 10px;
+        border: 1px dashed var(--or-border);
+        border-radius: 6px;
+        text-align: center;
+        font-size: 11.5px;
+        color: var(--or-muted);
+        transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+      }
+
+      .or-doc-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .or-doc-item {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        width: 100%;
+        text-align: left;
+        padding: 7px 9px;
+        border: 1px solid var(--or-border);
+        border-radius: 6px;
+        background: var(--or-bg);
+        cursor: pointer;
+        transition: border-color 0.14s ease, background-color 0.14s ease;
+      }
+
+      .or-doc-item:hover {
+        border-color: var(--or-accent);
+        background: var(--or-hover);
+      }
+
+      .or-doc-item.is-selected {
+        border-color: var(--or-accent);
+        background: color-mix(in srgb, var(--or-accent) 10%, var(--or-bg));
+      }
+
+      .or-doc-item-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .or-doc-item-name {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .or-doc-item-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 11px;
+        color: var(--or-muted);
+        min-width: 0;
+      }
+
+      .or-doc-item-path {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .or-doc-badge {
+        flex-shrink: 0;
+        padding: 1px 6px;
+        font-size: 10px;
+        line-height: 1.4;
+      }
+
+      .or-doc-reader-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .or-doc-reader-title {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex: 1;
+        min-width: 0;
+      }
+
+      .or-doc-reader-name {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .or-doc-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding-top: 4px;
+        border-top: 1px solid var(--or-border);
+      }
+
+      .or-page-jump {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11.5px;
+        color: var(--or-muted);
+      }
+
+      .or-page-jump .or-select {
+        height: 24px;
+        padding: 0 6px;
+        font-size: 11.5px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .or-page-badge {
+        flex-shrink: 0;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: color-mix(in srgb, var(--or-accent) 16%, var(--or-surface));
+        color: var(--or-accent);
+        font-size: 10px;
+        font-weight: 600;
+        line-height: 1.5;
+        font-variant-numeric: tabular-nums;
+        margin-top: 2px;
+        user-select: none;
+      }
+
+      .or-actions-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .or-btn-group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .or-checkbox-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--or-fg);
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .or-checkbox-label input[type='checkbox'] {
+        accent-color: var(--or-accent);
+        cursor: pointer;
+        margin: 0;
+      }
+
+      .or-queue-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-top: 2px;
+        border-top: 1px solid var(--or-border);
+      }
+
+      .or-queue-title {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--or-muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .or-sentence-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+      }
+
+      .or-sentence-num {
+        flex-shrink: 0;
+        min-width: 20px;
+        font-size: 11px;
+        line-height: 1.85;
+        color: var(--or-muted);
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+        user-select: none;
+      }
+
+      .or-sentence-text {
+        flex: 1;
+        min-width: 0;
+        word-break: break-word;
+      }
+
+      .or-empty {
+        padding: 20px 12px;
+        border: 1px dashed var(--or-border);
+        border-radius: var(--or-radius);
+        text-align: center;
+        color: var(--or-muted);
+        font-size: 12px;
+        line-height: 1.6;
+      }
+
+      .or-agent-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .or-agent-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .or-agent-title {
+        font-size: 12.5px;
+        font-weight: 600;
+        line-height: 1.4;
+        min-width: 0;
+        word-break: break-word;
+      }
+
+      .or-agent-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .or-settings-form {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .or-card-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .or-input-group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .or-input-group .or-input,
+      .or-input-group .or-select {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .or-settings-footer {
+        position: sticky;
+        bottom: 0;
+        z-index: 10;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 0 -12px -12px;
+        padding: 10px 12px 12px;
+        background: var(--or-bg);
+        border-top: 1px solid var(--or-border);
+      }
+
+      .or-toast {
+        position: fixed;
+        left: 12px;
+        right: 12px;
+        bottom: 52px;
+        z-index: 80;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 9px 11px;
+        border-radius: var(--or-radius);
+        border: 1px solid var(--or-border);
+        background: var(--or-surface);
+        color: var(--or-fg);
+        box-shadow: var(--or-shadow);
+        font-size: 12px;
+        line-height: 1.45;
+      }
+
+      .or-toast[data-tone='error'] {
+        border-color: color-mix(in srgb, #ef4444 55%, var(--or-border));
+        background: color-mix(in srgb, #ef4444 16%, var(--or-surface));
+      }
+
+      .or-toast[data-tone='success'] {
+        border-color: color-mix(in srgb, #22c55e 50%, var(--or-border));
+      }
+
+      .or-toast-message {
+        flex: 1;
+        min-width: 0;
+        word-break: break-word;
+      }
+
+      .or-toast-close {
+        flex-shrink: 0;
+        height: 20px;
+        width: 20px;
+        padding: 0;
+      }
+
+      .or-icon {
+        width: 15px;
+        height: 15px;
+        display: block;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex-shrink: 0;
+      }
+
+      .or-icon-sm {
+        width: 13px;
+        height: 13px;
+      }
+
+      @keyframes or-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .or-spin {
+        animation: or-spin 0.9s linear infinite;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="or-panel or-panel-shell">
+      <!-- Top Sticky Transport Bar -->
+      <header class="or-transport" aria-label="播放控制栏">
+        <div class="or-transport-row">
+          <div class="or-toolbar-group" style="flex: 1; min-width: 0">
+            <span id="status-dot" class="or-status-dot" data-status="idle" aria-hidden="true"></span>
+            <span id="source-title" class="or-transport-title" title="未加载内容">未加载内容</span>
+          </div>
+          <span id="sentence-progress" class="or-meta-text" aria-label="句子进度">0/0</span>
+        </div>
+
+        <div class="or-transport-row">
+          <div class="or-transport-controls">
+            <button
+              id="btn-prev"
+              class="or-btn or-btn-icon"
+              type="button"
+              title="上一句 (←)"
+              aria-label="上一句"
+            >
+              <svg class="or-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <polygon points="19 20 9 12 19 4 19 20" fill="currentColor" />
+                <line x1="5" y1="19" x2="5" y2="5" />
+              </svg>
+            </button>
+            <button
+              id="btn-toggle"
+              class="or-btn or-btn-icon or-btn-primary"
+              type="button"
+              title="播放 (Space)"
+              aria-label="播放"
+              data-icon-state="play"
+            >
+              <svg class="or-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <polygon points="7 4 19 12 7 20 7 4" fill="currentColor" />
+              </svg>
+            </button>
+            <button
+              id="btn-next"
+              class="or-btn or-btn-icon"
+              type="button"
+              title="下一句 (→)"
+              aria-label="下一句"
+            >
+              <svg class="or-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <polygon points="5 4 15 12 5 20 5 4" fill="currentColor" />
+                <line x1="19" y1="5" x2="19" y2="19" />
+              </svg>
+            </button>
+            <button
+              id="btn-stop"
+              class="or-btn or-btn-icon"
+              type="button"
+              title="停止 (Esc)"
+              aria-label="停止"
+            >
+              <svg class="or-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="or-transport-options">
+            <select id="speed-select" class="or-select" aria-label="语速" title="播放语速">
+              <option value="0.75">0.75×</option>
+              <option value="1" selected>1.0×</option>
+              <option value="1.25">1.25×</option>
+              <option value="1.5">1.5×</option>
+              <option value="1.75">1.75×</option>
+              <option value="2">2.0×</option>
+              <option value="2.5">2.5×</option>
+            </select>
+            <select id="provider-select" class="or-select" aria-label="快速切换 TTS 引擎" title="切换 TTS 引擎">
+              <option value="fish-audio">Fish Audio</option>
+              <option value="edge-tts">Edge TTS</option>
+              <option value="openai-compat">OpenAI兼容</option>
+              <option value="macos-say">macOS</option>
+            </select>
+          </div>
+        </div>
+      </header>
+
+      <!-- Navigation Tabs -->
+      <nav class="or-tabs" role="tablist" aria-label="工作台视图">
+        <button
+          id="tab-docs"
+          class="or-tab"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="tabpanel-docs"
+          data-tab="docs"
+        >
+          文档
+        </button>
+        <button
+          id="tab-text"
+          class="or-tab is-active"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="tabpanel-text"
+          data-tab="text"
+        >
+          自选文本
+        </button>
+        <button
+          id="tab-agent"
+          class="or-tab"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="tabpanel-agent"
+          data-tab="agent"
+        >
+          Agent
+        </button>
+        <button
+          id="tab-settings"
+          class="or-tab"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="tabpanel-settings"
+          data-tab="settings"
+        >
+          设置
+        </button>
+      </nav>
+
+      <!-- Scrollable Body -->
+      <main class="or-panel-body">
+        <!-- Tab 1: 文档伴读 -->
+        <section
+          id="tabpanel-docs"
+          class="or-tab-panel or-tabpanel-docs"
+          role="tabpanel"
+          aria-labelledby="tab-docs"
+          hidden
+        >
+          <div id="doc-picker-card" class="or-card">
+            <div class="or-actions-row">
+              <div class="or-btn-group">
+                <button id="btn-choose-doc" class="or-btn or-btn-primary" type="button">
+                  <svg class="or-icon or-icon-sm" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <line x1="12" y1="18" x2="12" y2="12" />
+                    <polyline points="9 15 12 12 15 15" />
+                  </svg>
+                  <span>选择本地 PDF / MD</span>
+                </button>
+                <input
+                  id="doc-file-input"
+                  type="file"
+                  accept=".pdf,.md,.markdown,.mdx,.txt"
+                  hidden
+                />
+              </div>
+              <div class="or-btn-group">
+                <span id="docs-workspace-name" class="or-meta-text" hidden></span>
+                <button
+                  id="btn-refresh-docs"
+                  class="or-btn or-btn-icon"
+                  type="button"
+                  title="刷新工作区文档"
+                  aria-label="刷新工作区文档"
+                >
+                  <svg class="or-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                    <path d="M3 3v5h5" />
+                    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                    <path d="M16 16h5v5" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div id="doc-dropzone" class="or-doc-dropzone">
+              拖拽 .pdf / .md / .txt 文件到此处，或点击工作区文档配合左侧阅读器伴读
+            </div>
+
+            <div id="workspace-docs-list" class="or-doc-list">
+              <div class="or-empty">正在扫描当前工作区文档…</div>
+            </div>
+          </div>
+
+          <div id="doc-reader-card" class="or-card" hidden>
+            <div class="or-doc-reader-header">
+              <div class="or-doc-reader-title">
+                <span id="doc-active-badge" class="or-badge or-doc-badge">PDF</span>
+                <span id="doc-active-name" class="or-doc-reader-name" title="">未打开文档</span>
+              </div>
+              <button id="btn-toggle-doc-picker" class="or-btn" type="button">
+                切换文档
+              </button>
+            </div>
+
+            <div class="or-doc-controls">
+              <div id="doc-page-jump" class="or-page-jump" hidden>
+                <span>第</span>
+                <select id="doc-page-select" class="or-select" aria-label="跳转页码"></select>
+                <span id="doc-page-total">/ 0 页</span>
+              </div>
+              <span id="doc-progress-meta" class="or-meta-text">0 句</span>
+            </div>
+
+            <div id="doc-loading-status" class="or-hint" hidden></div>
+
+            <div id="doc-sentence-list" class="or-sentence-list" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <!-- Tab 2: 自选文本 -->
+        <section
+          id="tabpanel-text"
+          class="or-tab-panel"
+          role="tabpanel"
+          aria-labelledby="tab-text"
+        >
+          <div class="or-field">
+            <textarea
+              id="custom-text-input"
+              class="or-textarea"
+              placeholder="在此输入或按 ⌘V 粘贴文本（粘贴后自动分句朗读，⌘/Ctrl+Enter 立即朗读）…"
+              aria-label="自选朗读文本"
+            ></textarea>
+          </div>
+
+          <div class="or-actions-row">
+            <div class="or-btn-group">
+              <button id="btn-read-text" class="or-btn or-btn-primary" type="button">
+                朗读文本
+              </button>
+              <button id="btn-read-clipboard" class="or-btn" type="button">
+                读剪贴板
+              </button>
+              <button id="btn-clear-text" class="or-btn or-btn-ghost" type="button">
+                清空
+              </button>
+            </div>
+
+            <label class="or-checkbox-label">
+              <input id="chk-skip-code" type="checkbox" checked />
+              <span>跳过代码块</span>
+            </label>
+          </div>
+
+          <div class="or-queue-header">
+            <span id="queue-label" class="or-queue-title">朗读队列（点击任意句跳转）</span>
+            <span id="queue-count" class="or-meta-text">0 句</span>
+          </div>
+
+          <div id="sentence-list" class="or-sentence-list" aria-live="polite">
+            <div class="or-empty">暂无朗读内容。粘贴文本、读取剪贴板，或在 Agent 回复中点击「朗读」。</div>
+          </div>
+        </section>
+
+        <!-- Tab 3: Agent 回复 -->
+        <section
+          id="tabpanel-agent"
+          class="or-tab-panel"
+          role="tabpanel"
+          aria-labelledby="tab-agent"
+          hidden
+        >
+          <div class="or-actions-row">
+            <button
+              id="btn-refresh-agent"
+              class="or-btn or-btn-icon"
+              type="button"
+              title="刷新 Agent 回复"
+              aria-label="刷新 Agent 回复"
+            >
+              <svg class="or-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                <path d="M16 16h5v5" />
+              </svg>
+            </button>
+            <label class="or-checkbox-label">
+              <input id="chk-auto-read-agent" type="checkbox" />
+              <span>自动播报新回复</span>
+            </label>
+          </div>
+
+          <div id="agent-list" class="or-agent-list">
+            <div class="or-empty">正在加载 Agent 会话回复…</div>
+          </div>
+        </section>
+
+        <!-- Tab 4: 设置 -->
+        <section
+          id="tabpanel-settings"
+          class="or-tab-panel"
+          role="tabpanel"
+          aria-labelledby="tab-settings"
+          hidden
+        >
+          <form id="settings-form" class="or-settings-form">
+            <div class="or-card">
+              <div class="or-card-title">
+                <span>通用与引擎</span>
+              </div>
+              <div class="or-field">
+                <label class="or-label" for="setting-provider">默认 TTS 引擎</label>
+                <select id="setting-provider" class="or-select" style="width: 100%">
+                  <option value="fish-audio">Fish Audio (高质量 + 词级时间戳)</option>
+                  <option value="edge-tts">Edge TTS (免费 + 词级时间戳)</option>
+                  <option value="openai-compat">OpenAI 兼容 / 本地 TTS</option>
+                  <option value="macos-say">macOS 系统语音 (离线兜底)</option>
+                </select>
+              </div>
+              <div class="or-field-row">
+                <label class="or-checkbox-label">
+                  <input id="setting-skip-code" type="checkbox" checked />
+                  <span>跳过代码块</span>
+                </label>
+                <label class="or-checkbox-label">
+                  <input id="setting-filter-pdf" type="checkbox" checked />
+                  <span>过滤 PDF 页眉页脚</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="or-card" data-provider-card="fish-audio">
+              <div class="or-card-title">
+                <span>Fish Audio</span>
+                <span class="or-badge" data-active-badge="fish-audio" hidden>当前</span>
+              </div>
+              <div class="or-field">
+                <label class="or-label" for="setting-fish-key">Fish Audio API Key</label>
+                <div class="or-input-group">
+                  <input
+                    id="setting-fish-key"
+                    class="or-input"
+                    type="password"
+                    autocomplete="off"
+                    placeholder="输入 Fish Audio Bearer Token"
+                  />
+                  <button
+                    class="or-btn"
+                    type="button"
+                    data-toggle-secret="setting-fish-key"
+                  >
+                    显示
+                  </button>
+                </div>
+              </div>
+              <div class="or-field">
+                <label class="or-label" for="setting-fish-model">Fish 模型</label>
+                <select id="setting-fish-model" class="or-select" style="width: 100%">
+                  <option value="s3-pro">s3-pro</option>
+                  <option value="s2-pro">s2-pro</option>
+                  <option value="s2.1-pro">s2.1-pro</option>
+                  <option value="s3-pro-free">s3-pro-free (免费)</option>
+                </select>
+              </div>
+              <div class="or-field">
+                <label class="or-label" for="setting-fish-ref">Fish 音色 ID (reference_id)</label>
+                <input
+                  id="setting-fish-ref"
+                  class="or-input"
+                  type="text"
+                  placeholder="留空使用默认音色"
+                />
+              </div>
+              <div class="or-field">
+                <label class="or-label" for="setting-fish-url">Fish Base URL</label>
+                <input
+                  id="setting-fish-url"
+                  class="or-input"
+                  type="url"
+                  placeholder="https://api.fish.audio"
+                />
+              </div>
+            </div>
+
+            <div class="or-card" data-provider-card="edge-tts">
+              <div class="or-card-title">
+                <span>Edge TTS</span>
+                <span class="or-badge" data-active-badge="edge-tts" hidden>当前</span>
+              </div>
+              <div class="or-field">
+                <div class="or-field-row">
+                  <label class="or-label" for="setting-edge-voice-select">Edge TTS 音色</label>
+                  <button
+                    id="btn-refresh-edge-voices"
+                    class="or-btn or-btn-ghost or-btn-icon"
+                    type="button"
+                    style="height: 22px; width: 22px;"
+                    title="刷新 Edge TTS 音色列表"
+                    aria-label="刷新 Edge TTS 音色列表"
+                  >
+                    <svg class="or-icon or-icon-sm" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                      <path d="M3 3v5h5" />
+                      <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                      <path d="M16 16h5v5" />
+                    </svg>
+                  </button>
+                </div>
+                <select id="setting-edge-voice-select" class="or-select" style="width: 100%">
+                  <option value="zh-CN-XiaoxiaoNeural">zh-CN-XiaoxiaoNeural</option>
+                  <option value="zh-CN-YunxiNeural">zh-CN-YunxiNeural</option>
+                  <option value="zh-CN-XiaoyiNeural">zh-CN-XiaoyiNeural</option>
+                  <option value="en-US-AriaNeural">en-US-AriaNeural</option>
+                  <option value="__custom__">自定义音色 ID…</option>
+                </select>
+                <input
+                  id="setting-edge-voice"
+                  class="or-input"
+                  type="text"
+                  placeholder="自定义 Edge 音色名，如 zh-CN-XiaoxiaoNeural"
+                  aria-label="Edge TTS 自定义音色名"
+                />
+              </div>
+            </div>
+
+            <div class="or-card" data-provider-card="openai-compat">
+              <div class="or-card-title">
+                <span>OpenAI 兼容 / 本地 TTS</span>
+                <span class="or-badge" data-active-badge="openai-compat" hidden>当前</span>
+              </div>
+              <div class="or-field">
+                <label class="or-label" for="setting-openai-url">Base URL</label>
+                <input
+                  id="setting-openai-url"
+                  class="or-input"
+                  type="url"
+                  placeholder="http://127.0.0.1:8880/v1"
+                />
+              </div>
+              <div class="or-field">
+                <label class="or-label" for="setting-openai-key">API Key</label>
+                <div class="or-input-group">
+                  <input
+                    id="setting-openai-key"
+                    class="or-input"
+                    type="password"
+                    autocomplete="off"
+                    placeholder="本地服务可留空"
+                  />
+                  <button
+                    class="or-btn"
+                    type="button"
+                    data-toggle-secret="setting-openai-key"
+                  >
+                    显示
+                  </button>
+                </div>
+              </div>
+              <div class="or-field">
+                <label class="or-label" for="setting-openai-model">Model</label>
+                <input
+                  id="setting-openai-model"
+                  class="or-input"
+                  type="text"
+                  placeholder="kokoro 或 tts-1"
+                />
+              </div>
+              <div class="or-field">
+                <label class="or-label" for="setting-openai-voice">Voice</label>
+                <input
+                  id="setting-openai-voice"
+                  class="or-input"
+                  type="text"
+                  placeholder="alloy 或 zf_xiaobei"
+                />
+              </div>
+            </div>
+
+            <div class="or-card" data-provider-card="macos-say">
+              <div class="or-card-title">
+                <span>macOS 系统语音</span>
+                <span class="or-badge" data-active-badge="macos-say" hidden>当前</span>
+              </div>
+              <div class="or-field">
+                <label class="or-label" for="setting-macos-voice">macOS 语音</label>
+                <input
+                  id="setting-macos-voice"
+                  class="or-input"
+                  type="text"
+                  list="macos-voice-options"
+                  placeholder="如 Tingting、Sinji、Samantha（留空用系统默认）"
+                />
+                <datalist id="macos-voice-options">
+                  <option value="Tingting"></option>
+                  <option value="Sinji"></option>
+                  <option value="Samantha"></option>
+                </datalist>
+              </div>
+            </div>
+
+            <div class="or-card">
+              <div class="or-card-title">
+                <span>本地音频缓存</span>
+              </div>
+              <div class="or-field-row">
+                <span id="cache-stats" class="or-cache-stats">缓存统计加载中…</span>
+                <button id="btn-clear-cache" class="or-btn" type="button">
+                  清空音频缓存
+                </button>
+              </div>
+            </div>
+
+            <div class="or-settings-footer">
+              <span id="settings-status" class="or-hint">修改后请保存设置</span>
+              <button id="btn-save-settings" class="or-btn or-btn-primary" type="submit">
+                保存设置
+              </button>
+            </div>
+          </form>
+        </section>
+      </main>
+
+      <!-- Floating Toast / Error Banner -->
+      <div id="toast-banner" class="or-toast" role="status" aria-live="polite" hidden>
+        <span id="toast-message" class="or-toast-message"></span>
+        <button
+          id="toast-close"
+          class="or-btn or-btn-ghost or-toast-close"
+          type="button"
+          title="关闭提示"
+          aria-label="关闭提示"
+        >
+          <svg class="or-icon or-icon-sm" viewBox="0 0 24 24" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <script type="module" src="./bundle.js"></script>
+  </body>
+</html>

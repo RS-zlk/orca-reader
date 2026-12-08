@@ -1,0 +1,229 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "id": "reader",
+  "name": "Orca Reader",
+  "version": "0.1.0",
+  "description": "OpenReader-style read-aloud plugin for Orca: single-column Chinese/English PDF, Markdown/TXT, LLM replies, and selected text with sentence-level highlighting powered by Fish Audio, Edge TTS, and OpenAI-compatible/local voices.",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "capabilities": [
+    { "kind": "settings:own" },
+    { "kind": "storage:own" },
+    { "kind": "agent:read" },
+    { "kind": "workspace:read" },
+    { "kind": "notifications:show" }
+  ],
+  "contributes": {
+    "panels": [
+      {
+        "id": "reader",
+        "title": "Orca Reader",
+        "icon": "play",
+        "entry": "panel/index.html"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "pdf-reader",
+        "title": "Orca Reader",
+        "extensions": [".pdf"],
+        "entry": "editor/pdf/index.html",
+        "priority": "option",
+        "contentKind": "bytes"
+      },
+      {
+        "id": "md-reader",
+        "title": "Orca Reader",
+        "extensions": [".md", ".markdown", ".mdx", ".txt"],
+        "entry": "editor/markdown/index.html",
+        "priority": "option"
+      }
+    ],
+    "events": [
+      { "on": "agent.status.changed" },
+      { "on": "workspace.changed" }
+    ],
+    "commands": [
+      {
+        "id": "orcaReader.togglePanel",
+        "title": "Orca Reader: 打开或收起侧边栏",
+        "action": "sidebar.right.toggle"
+      },
+      {
+        "id": "orcaReader.togglePlay",
+        "title": "Orca Reader: 播放 / 暂停"
+      },
+      {
+        "id": "orcaReader.stop",
+        "title": "Orca Reader: 停止朗读"
+      },
+      {
+        "id": "orcaReader.nextSentence",
+        "title": "Orca Reader: 下一句"
+      },
+      {
+        "id": "orcaReader.prevSentence",
+        "title": "Orca Reader: 上一句"
+      },
+      {
+        "id": "orcaReader.readClipboard",
+        "title": "Orca Reader: 朗读剪贴板内容"
+      },
+      {
+        "id": "orcaReader.readLatestAgent",
+        "title": "Orca Reader: 朗读最新大模型回复"
+      }
+    ],
+    "keybindings": [
+      { "command": "orcaReader.togglePlay", "key": "Mod+Alt+R" },
+      { "command": "orcaReader.stop", "key": "Mod+Alt+Shift+R" },
+      { "command": "orcaReader.nextSentence", "key": "Mod+Alt+Right" },
+      { "command": "orcaReader.prevSentence", "key": "Mod+Alt+Left" },
+      { "command": "orcaReader.readClipboard", "key": "Mod+Alt+V" },
+      { "command": "orcaReader.readLatestAgent", "key": "Mod+Alt+A" }
+    ],
+    "statusBarItems": [
+      {
+        "id": "reader-status",
+        "icon": "play",
+        "text": "Orca Reader",
+        "tone": "neutral",
+        "tooltip": "Orca Reader — 点击播放/暂停",
+        "command": "orcaReader.togglePlay"
+      }
+    ],
+    "settings": [
+      {
+        "key": "provider",
+        "title": "默认 TTS 引擎",
+        "description": "选择默认语音合成服务。支持朗读时逐句高亮。",
+        "type": "string",
+        "default": "fish-audio",
+        "enum": ["fish-audio", "edge-tts", "openai-compat", "macos-say"],
+        "enumLabels": [
+          "Fish Audio (高质量)",
+          "Edge TTS (免费)",
+          "OpenAI 兼容 / 本地 TTS",
+          "macOS 系统语音 (离线兜底)"
+        ]
+      },
+      {
+        "key": "fishApiKey",
+        "title": "Fish Audio API Key",
+        "description": "Fish Audio 平台申请的 API Key（Bearer Token）。",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "fishModel",
+        "title": "Fish Audio 模型",
+        "description": "主力模型 s3-pro / s2-pro，或免费测试模型 s3-pro-free。",
+        "type": "string",
+        "default": "s3-pro",
+        "enum": ["s3-pro", "s2-pro", "s2.1-pro", "s3-pro-free"],
+        "enumLabels": ["s3-pro", "s2-pro", "s2.1-pro", "s3-pro-free (免费)"]
+      },
+      {
+        "key": "fishReferenceId",
+        "title": "Fish Audio 音色 ID (reference_id)",
+        "description": "留空使用默认音色，或填写 Fish Audio 音色库中的模型 ID。",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "fishBaseUrl",
+        "title": "Fish Audio API 地址",
+        "description": "默认 https://api.fish.audio，如有代理可修改。",
+        "type": "string",
+        "default": "https://api.fish.audio"
+      },
+      {
+        "key": "edgeVoice",
+        "title": "Edge TTS 音色",
+        "description": "如 zh-CN-XiaoxiaoNeural、zh-CN-YunxiNeural、en-US-AriaNeural。",
+        "type": "string",
+        "default": "zh-CN-XiaoxiaoNeural"
+      },
+      {
+        "key": "openaiBaseUrl",
+        "title": "OpenAI 兼容 API 地址",
+        "description": "如 https://api.openai.com/v1 或本地 Kokoro/CosyVoice 地址 http://127.0.0.1:8880/v1。",
+        "type": "string",
+        "default": "http://127.0.0.1:8880/v1"
+      },
+      {
+        "key": "openaiApiKey",
+        "title": "OpenAI 兼容 API Key",
+        "description": "本地服务可留空。",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "openaiModel",
+        "title": "OpenAI 兼容模型名",
+        "description": "如 tts-1、kokoro 等。",
+        "type": "string",
+        "default": "kokoro"
+      },
+      {
+        "key": "openaiVoice",
+        "title": "OpenAI 兼容音色名",
+        "description": "如 alloy、zf_xiaobei 等。",
+        "type": "string",
+        "default": "alloy"
+      },
+      {
+        "key": "macosVoice",
+        "title": "macOS 系统语音",
+        "description": "如 Tingting、Sinji、Samantha（留空用系统默认）。",
+        "type": "string",
+        "default": "Tingting"
+      },
+      {
+        "key": "speed",
+        "title": "默认语速",
+        "description": "播放语速倍率（0.75x - 2.5x）。",
+        "type": "number",
+        "default": 1.0,
+        "minimum": 0.75,
+        "maximum": 2.5
+      },
+      {
+        "key": "autoReadAgent",
+        "title": "大模型回复完成时自动朗读",
+        "description": "开启后，当前工作区 Agent 回复结束时自动送入侧边栏朗读。",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "skipCodeBlocks",
+        "title": "跳过代码块",
+        "description": "朗读 Markdown 或大模型回复时，将代码块替换为简短提示而非逐行朗读。",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "filterPdfHeaderFooter",
+        "title": "过滤 PDF 页眉页脚与页码",
+        "description": "自动忽略单栏中文 PDF 顶部/底部的页眉、页脚与孤立页码。",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "cacheMaxMb",
+        "title": "本地音频缓存上限 (MB)",
+        "description": "缓存合成后的音频与时间戳，回听不重复计费。",
+        "type": "number",
+        "default": 300,
+        "minimum": 20,
+        "maximum": 2000
+      }
+    ]
+  }
+}

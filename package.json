@@ -1,0 +1,20 @@
+{
+  "name": "orca-reader",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "types": "orca plugin types .",
+    "build:ui": "node scripts/build-ui.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "validate": "orca plugin validate .",
+    "check": "orca plugin check ."
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.25.0",
+    "pdfjs-dist": "^4.10.38",
+    "typescript": "^5.8.0"
+  }
+}

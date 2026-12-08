@@ -1,0 +1,482 @@
+/**
+ * Text normalization and sentence segmentation for Orca Reader.
+ *
+ * Zero third-party dependencies so the module can run inside the Orca worker
+ * (Node 24) as well as in the sandboxed editor frames.
+ */
+
+export interface SentenceChunk {
+  /** Monotonic id within the produced list */
+  id: number
+  /** Text that should be sent to the TTS engine */
+  text: string
+  /** Slice of the processed text (trimmed) that produced this chunk */
+  rawText: string
+  /** Inclusive start offset of rawText inside the processed text */
+  startOffset: number
+  /** Exclusive end offset of rawText inside the processed text */
+  endOffset: number
+  /** Nearest preceding Markdown heading, when the input contained one */
+  heading?: string
+  /** True when the chunk only announces a skipped code block */
+  isCodePlaceholder?: boolean
+}
+
+export interface SplitOptions {
+  /** Maximum number of characters per spoken sentence. Defaults to 260. */
+  maxChars?: number
+  /** Replace fenced code blocks with a spoken placeholder. Defaults to true. */
+  skipCodeBlocks?: boolean
+  /**
+   * Run cleanMarkdownForSpeech() over the input before splitting.
+   * Defaults to false. Offsets are always reported against the processed text.
+   */
+  stripMarkdown?: boolean
+}
+
+/** Kept below the 280 character Orca IPC limit for a single TTS request. */
+export const DEFAULT_MAX_CHARS = 260
+
+const FENCED_CODE_PATTERN = /^```([^\n`]*)\n([\s\S]*?)^```[ \t]*$/gm
+
+const INLINE_TOKEN = '\u0000'
+
+const CODE_PLACEHOLDER_PATTERN = /^（此处省略[^（）]*代码）$/
+
+const ABBREVIATIONS = new Set([
+  'al.',
+  'cf.',
+  'dr.',
+  'eq.',
+  'etc.',
+  'fig.',
+  'i.e.',
+  'jr.',
+  'mr.',
+  'mrs.',
+  'ms.',
+  'no.',
+  'prof.',
+  'sr.',
+  'st.',
+  'vs.'
+])
+
+const CJK_CHAR_CLASS =
+  '\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff\\u3000-\\u303f\\uff01-\\uff65'
+
+const CJK_JOIN_PATTERN = new RegExp(
+  `([${CJK_CHAR_CLASS}])[ \\t]*\\n[ \\t]*(?=[${CJK_CHAR_CLASS}])`,
+  'g'
+)
+
+const HYPHEN_JOIN_PATTERN = /([A-Za-z])-[ \t]*\n[ \t]*(?=[A-Za-z])/g
+
+// ---------------------------------------------------------------------------
+// Character helpers
+// ---------------------------------------------------------------------------
+
+function isWhitespace(ch: string): boolean {
+  return ch !== '' && /\s/.test(ch)
+}
+
+function isPrimaryBoundary(ch: string): boolean {
+  return (
+    ch === '。' || ch === '！' || ch === '？' || ch === '；' || ch === '!' || ch === '?' || ch === ';'
+  )
+}
+
+function isSecondaryBoundary(ch: string): boolean {
+  return ch === '，' || ch === '、' || ch === '：' || ch === ',' || ch === ':'
+}
+
+function isCloser(ch: string): boolean {
+  return ch !== '' && '”’」』》）》】〕〗〙〛"\')]}'.includes(ch)
+}
+
+function isAsciiLetter(ch: string): boolean {
+  return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+}
+
+function isAsciiDigit(ch: string): boolean {
+  return ch >= '0' && ch <= '9'
+}
+
+function normalizeSpokenWhitespace(value: string): string {
+  return value.replace(/\s+/g, ' ').trim()
+}
+
+function isPunctuationOnly(value: string): boolean {
+  return /^[\p{P}\p{S}\s]+$/u.test(value)
+}
+
+function normalizeMaxChars(value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_MAX_CHARS
+  return Math.max(1, Math.floor(value))
+}
+
+// ---------------------------------------------------------------------------
+// Markdown cleaning
+// ---------------------------------------------------------------------------
+
+function stripFrontmatter(text: string): string {
+  if (!/^---[ \t]*\n/.test(text)) return text
+  const match = /^---[ \t]*\n[\s\S]*?\n(?:---|\.\.\.)[ \t]*(?:\n|$)/.exec(text)
+  return match ? text.slice(match[0].length) : text
+}
+
+function isHorizontalRuleLine(line: string): boolean {
+  return /^ {0,3}(?:(?:-{3,})|(?:\*{3,})|(?:_ {0,2}){3,}|={3,})[ \t]*$/.test(line)
+}
+
+function codeBlockPlaceholder(langRaw: string): string {
+  const lang = langRaw.trim().split(/\s+/)[0] ?? ''
+  return lang === '' ? '（此处省略一段代码）' : `（此处省略一段 ${lang} 代码）`
+}
+
+/**
+ * Turn Markdown into plain, readable text suitable for speech synthesis.
+ *
+ * YAML frontmatter is removed, fenced code blocks become a short placeholder
+ * (unless `skipCodeBlocks` is false) and inline syntax is stripped while the
+ * readable text and paragraph breaks are preserved.
+ */
+export function cleanMarkdownForSpeech(
+  markdown: string,
+  options: { skipCodeBlocks?: boolean } = {}
+): string {
+  const skipCodeBlocks = options.skipCodeBlocks !== false
+  const codeBlocks: string[] = []
+
+  let text = markdown.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+  text = stripFrontmatter(text)
+
+  text = text.replace(
+    FENCED_CODE_PATTERN,
+    (_match: string, langRaw: string, code: string): string => {
+      if (!skipCodeBlocks) {
+        codeBlocks.push(code.replace(/\n+$/, ''))
+        return `${INLINE_TOKEN}B${codeBlocks.length - 1}${INLINE_TOKEN}`
+      }
+      return codeBlockPlaceholder(langRaw)
+    }
+  )
+
+  const lines = text.split('\n')
+  const cleanedLines: string[] = []
+  for (const line of lines) {
+    if (isHorizontalRuleLine(line)) {
+      cleanedLines.push('')
+      continue
+    }
+    let current = line
+    // Blockquotes: remove the leading ">" markers.
+    while (/^ {0,3}>[ \t]?/.test(current)) {
+      current = current.replace(/^ {0,3}>[ \t]?/, '')
+    }
+    // Headings: drop the leading marker and an optional trailing marker run.
+    current = current
+      .replace(/^ {0,3}#{1,6}[ \t]+/, '')
+      .replace(/[ \t]+#+[ \t]*$/, '')
+    // List items: drop bullets and ordered-list numbers.
+    current = current.replace(/^[ \t]*(?:[-*+]|\d{1,3}[.)])[ \t]+/, '')
+    cleanedLines.push(current)
+  }
+  text = cleanedLines.join('\n')
+
+  // Images disappear completely, links keep their label.
+  text = text.replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+  text = text.replace(/!\[[^\]]*\]\[[^\]]*\]/g, '')
+  text = text.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+  text = text.replace(/\[([^\]]+)\]\[[^\]]*\]/g, '$1')
+
+  // Inline code is protected so its content is never treated as emphasis.
+  const inlineCode: string[] = []
+  text = text.replace(/`([^`\n]+)`/g, (_match: string, code: string): string => {
+    inlineCode.push(code)
+    return `${INLINE_TOKEN}C${inlineCode.length - 1}${INLINE_TOKEN}`
+  })
+
+  text = text.replace(/\*\*\*(?=\S)([^*\n]*?\S)\*\*\*/g, '$1')
+  text = text.replace(/___(?=\S)([^_\n]*?\S)___/g, '$1')
+  text = text.replace(/\*\*(?=\S)([^*\n]*?\S)\*\*/g, '$1')
+  text = text.replace(/__(?=\S)([^_\n]*?\S)__/g, '$1')
+  text = text.replace(/(?<![A-Za-z0-9_])_(?=\S)([^_\n]*?\S)_(?![A-Za-z0-9_])/g, '$1')
+  text = text.replace(/(?<![A-Za-z0-9*])\*(?=\S)([^*\n]*?\S)\*(?![A-Za-z0-9*])/g, '$1')
+  text = text.replace(/~~(?=\S)([^\n]*?\S)~~/g, '$1')
+
+  // Whitespace hygiene: keep paragraph breaks, drop trailing spaces.
+  text = text.replace(/[ \t]+\n/g, '\n')
+  text = text.replace(/\n{3,}/g, '\n\n')
+  text = text.replace(/[ \t]{2,}/g, ' ')
+
+  const restore = (value: string): string =>
+    value
+      .replace(
+        new RegExp(`${INLINE_TOKEN}C(\\d+)${INLINE_TOKEN}`, 'g'),
+        (_match: string, index: string): string => inlineCode[Number(index)] ?? ''
+      )
+      .replace(
+        new RegExp(`${INLINE_TOKEN}B(\\d+)${INLINE_TOKEN}`, 'g'),
+        (_match: string, index: string): string => codeBlocks[Number(index)] ?? ''
+      )
+
+  return restore(text).trim()
+}
+
+// ---------------------------------------------------------------------------
+// Line wrap merging (single-column Chinese PDFs and wrapped text)
+// ---------------------------------------------------------------------------
+
+/**
+ * Join soft line wraps: CJK↔CJK without a space, hyphenated Latin words
+ * without the hyphen, other Latin wraps with one space. Blank lines
+ * (paragraph breaks) are preserved.
+ */
+export function mergeChineseLineWraps(text: string): string {
+  let result = text.replace(/\r\n?/g, '\n')
+  result = result.replace(/[ \t]+\n/g, '\n')
+  result = result.replace(/\n{3,}/g, '\n\n')
+
+  result = result.replace(CJK_JOIN_PATTERN, '$1')
+  result = result.replace(HYPHEN_JOIN_PATTERN, '$1')
+  result = result.replace(/(?<!\n)\n(?!\n)/g, ' ')
+  result = result.replace(/[ \t]{2,}/g, ' ')
+
+  return result
+}
+
+// ---------------------------------------------------------------------------
+// Sentence splitting
+// ---------------------------------------------------------------------------
+
+function isSentenceDot(text: string, index: number): boolean {
+  const prev = text.charAt(index - 1)
+  const next = text.charAt(index + 1)
+
+  // Decimal numbers such as 3.14.
+  if (isAsciiDigit(prev) && isAsciiDigit(next)) return false
+  // Ellipsis such as "..." or "..".
+  if (prev === '.') return false
+  // A dot must be followed by whitespace, a closing character or the end.
+  if (next !== '' && !isWhitespace(next) && !isCloser(next)) return false
+
+  const before = text.slice(Math.max(0, index - 8), index).toLowerCase()
+  // Dotted abbreviations such as "e.g." and "i.e.".
+  if (/(?:^|[^a-z])(?:[a-z]\.)+[a-z]$/.test(before)) return false
+
+  let wordStart = index
+  while (wordStart > 0 && isAsciiLetter(text.charAt(wordStart - 1))) wordStart -= 1
+  const word = text.slice(wordStart, index)
+
+  if (word.length === 0) return true
+  if (ABBREVIATIONS.has(`${word.toLowerCase()}.`)) return false
+  // Single capital initials such as "J. Smith".
+  if (word.length === 1 && word === word.toUpperCase()) return false
+
+  return true
+}
+
+function consumeClosers(text: string, index: number): number {
+  let end = index
+  while (end < text.length && isCloser(text.charAt(end))) end += 1
+  return end
+}
+
+function consumeClosersBounded(text: string, index: number, limit: number): number {
+  let end = index
+  while (end < limit && isCloser(text.charAt(end))) end += 1
+  return end
+}
+
+function findBoundary(text: string, start: number): number {
+  let index = start
+  while (index < text.length) {
+    const ch = text.charAt(index)
+
+    if (ch === '\n') {
+      let probe = index + 1
+      while (probe < text.length && (text.charAt(probe) === ' ' || text.charAt(probe) === '\t')) {
+        probe += 1
+      }
+      const next = text.charAt(probe)
+      if (next === '' || next === '\n') return index
+      index += 1
+      continue
+    }
+
+    if (isPrimaryBoundary(ch)) {
+      let end = index + 1
+      while (end < text.length && isPrimaryBoundary(text.charAt(end))) end += 1
+      return consumeClosers(text, end)
+    }
+
+    if (ch === '.' && isSentenceDot(text, index)) {
+      return consumeClosers(text, index + 1)
+    }
+
+    index += 1
+  }
+  return -1
+}
+
+/**
+ * Split [start, end) into ranges of at most maxChars characters, preferring
+ * secondary punctuation then whitespace, and hard-cutting as a last resort.
+ */
+function splitLongRange(
+  text: string,
+  start: number,
+  end: number,
+  maxChars: number
+): Array<{ start: number; end: number }> {
+  const pieces: Array<{ start: number; end: number }> = []
+  let cursor = start
+  const minSecondary = Math.floor(maxChars / 2)
+
+  while (end - cursor > maxChars) {
+    let limit = cursor + maxChars
+    // Never cut a surrogate pair in half.
+    const tail = text.charCodeAt(limit)
+    if (tail >= 0xdc00 && tail <= 0xdfff) limit -= 1
+
+    let cut = -1
+    for (let probe = limit - 1; probe >= cursor + minSecondary; probe -= 1) {
+      if (isSecondaryBoundary(text.charAt(probe))) {
+        cut = probe + 1
+        break
+      }
+    }
+
+    if (cut > cursor) {
+      cut = consumeClosersBounded(text, cut, limit)
+    } else {
+      let space = -1
+      for (let probe = limit - 1; probe > cursor; probe -= 1) {
+        if (isWhitespace(text.charAt(probe))) {
+          space = probe
+          break
+        }
+      }
+      cut = space > cursor ? space + 1 : limit
+    }
+
+    if (cut <= cursor) cut = Math.min(end, cursor + maxChars)
+    pieces.push({ start: cursor, end: cut })
+    cursor = cut
+    while (cursor < end && isWhitespace(text.charAt(cursor))) cursor += 1
+  }
+
+  if (cursor < end) pieces.push({ start: cursor, end })
+  return pieces
+}
+
+function extractHeadingTexts(markdown: string): string[] {
+  const headings: string[] = []
+  const lines = stripFrontmatter(markdown.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')).split(
+    '\n'
+  )
+  let inFence = false
+  for (const line of lines) {
+    if (/^ {0,3}```/.test(line)) {
+      inFence = !inFence
+      continue
+    }
+    if (inFence) continue
+    const match = /^ {0,3}#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/.exec(line)
+    const heading = match?.[1]
+    if (heading !== undefined) headings.push(heading.trim())
+  }
+  return headings
+}
+
+/**
+ * Split text into speech-friendly sentence chunks.
+ *
+ * Sentences end on Chinese/English terminal punctuation or paragraph breaks,
+ * closing quotes stay attached, decimals and common abbreviations are not
+ * broken, and anything longer than `maxChars` is split further so that no
+ * chunk exceeds the configured limit.
+ */
+export function splitIntoSentences(text: string, options: SplitOptions = {}): SentenceChunk[] {
+  const maxChars = normalizeMaxChars(options.maxChars)
+  const skipCodeBlocks = options.skipCodeBlocks !== false
+
+  const working =
+    options.stripMarkdown === true
+      ? cleanMarkdownForSpeech(text, { skipCodeBlocks })
+      : replaceCodeBlocks(text.replace(/\r\n?/g, '\n'), skipCodeBlocks)
+
+  const pendingHeadings = extractHeadingTexts(text)
+  let headingIndex = 0
+  let currentHeading: string | undefined
+
+  const chunks: SentenceChunk[] = []
+  let nextId = 0
+  const length = working.length
+
+  const emitRange = (rangeStart: number, rangeEnd: number): void => {
+    const raw = working.slice(rangeStart, rangeEnd)
+    const content = raw.trim()
+    if (content.length === 0) return
+
+    const display = normalizeSpokenWhitespace(content)
+    if (display.length === 0 || isPunctuationOnly(display)) return
+
+    const leading = raw.length - raw.trimStart().length
+    const chunk: SentenceChunk = {
+      id: nextId,
+      text: display,
+      rawText: content,
+      startOffset: rangeStart + leading,
+      endOffset: rangeStart + leading + content.length
+    }
+    nextId += 1
+    if (currentHeading !== undefined) chunk.heading = currentHeading
+    if (CODE_PLACEHOLDER_PATTERN.test(display)) chunk.isCodePlaceholder = true
+    chunks.push(chunk)
+  }
+
+  let index = 0
+  while (index < length) {
+    while (index < length && isWhitespace(working.charAt(index))) index += 1
+    if (index >= length) break
+
+    const start = index
+    const boundary = findBoundary(working, start)
+    const end = boundary >= 0 ? boundary : length
+
+    const content = working.slice(start, end).trim()
+    if (content.length > 0) {
+      const display = normalizeSpokenWhitespace(content)
+
+      // The heading title may arrive with or without its "#" markers.
+      const nextHeading = pendingHeadings[headingIndex]
+      const withoutMarkers = display.replace(/^#{1,6}[ \t]+/, '')
+      if (nextHeading !== undefined && (nextHeading === display || nextHeading === withoutMarkers)) {
+        currentHeading = nextHeading
+        headingIndex += 1
+      }
+
+      if (display.length <= maxChars) {
+        emitRange(start, end)
+      } else {
+        for (const piece of splitLongRange(working, start, end, maxChars)) {
+          emitRange(piece.start, piece.end)
+        }
+      }
+    }
+
+    index = end > start ? end : start + 1
+  }
+
+  return chunks
+}
+
+function replaceCodeBlocks(text: string, skipCodeBlocks: boolean): string {
+  if (!skipCodeBlocks) return text
+  return text.replace(
+    FENCED_CODE_PATTERN,
+    (_match: string, langRaw: string): string => codeBlockPlaceholder(langRaw)
+  )
+}
