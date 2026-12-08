@@ -35,7 +35,10 @@ async function harness(dense=false, views=new Map<string,any>(), delayedView?:Re
   const item=(str:string,y:number)=>({str,transform:[1,0,0,10,40,y],width:60,height:10})
   const samplePages=[[item('页眉',195),item('第一页一段。',170),item('第一页二段。',125),item('1',102)],[item('页眉',195),item('第二页一段。',170),item('第二页二段。',125),item('2',102)]]
   if(dense) samplePages[0]=Array.from({length:15},(_,i)=>({str:`第${i}段。`,transform:[1,0,0,2,10+i*4,185-i*4],width:12,height:2}))
-  const page=(i:number)=>({view:[0,100,300,200],getViewport:({scale}:{scale:number})=>({width:300*scale,height:100*scale,transform:[scale,0,0,-scale,0,200*scale]}),getTextContent:async()=>({items:samplePages[i]}),render:()=>({promise:Promise.resolve()}),cleanup(){}})
+  const zoomHistory:string[]=[]
+  const renderedPages:number[]=[]
+  const zoomEl=get('zoom');let zoomText='';Object.defineProperty(zoomEl,'textContent',{get(){return zoomText},set(v:string){zoomText=v;zoomHistory.push(v)}})
+  const page=(i:number)=>({view:[0,100,300,200],getViewport:({scale}:{scale:number})=>({width:300*scale,height:100*scale,transform:[scale,0,0,-scale,0,200*scale]}),getTextContent:async()=>({items:samplePages[i]}),render:()=>{renderedPages.push(i+1);return {promise:Promise.resolve()}},cleanup(){}})
   const saves:Array<{docKey:string;view:any}>=[];let viewGets=0
   const pluginEvents=new Map<string,EventFn>()
   const host={ locale:'zh-CN', on:()=>({dispose(){}}), document:{onDidChange:(fn:EventFn)=>{change=fn;fn({content:{kind:'bytes',bytes:new ArrayBuffer(3)}});return {dispose(){}}}},plugin:{on:(name:string,fn:EventFn)=>{pluginEvents.set(name,fn);return {dispose(){}}},request:(name:string,input:any)=>name==='progress.get'?progress.promise:name==='settings.read'?Promise.reject(Error('defaults')):name==='pdf-view.get'?((viewGets++===0 && delayedView)?delayedView.promise:Promise.resolve({view:views.get(input.docKey)??null})):name==='pdf-view.save'?(saves.push(input),views.set(input.docKey,input.view),Promise.resolve({ok:true})):Promise.resolve({})}}
@@ -57,7 +60,7 @@ async function harness(dense=false, views=new Map<string,any>(), delayedView?:Re
   runInNewContext(bundle.outputFiles[0]!.text,{document:doc,window:win,orca:host,pdf,calls,setInstance:(p:any)=>{instance=p},Element,Node:Element,IntersectionObserver:class{observe(){} disconnect(){}},ResizeObserver:class{constructor(cb:()=>void){resize=cb} observe(){} disconnect(){}},requestAnimationFrame:()=>1,cancelAnimationFrame(){},setTimeout,clearTimeout,Uint8Array,ArrayBuffer,console})
   for(let i=0;i<5;i++)await tick()
   const buttons=()=>get('pages-stack').children.map(row=>row.children[0]!.children[0]!.children)
-  return {get,doc,win,progress,calls,buttons,player:instance,pluginEvents,change,resize,saves,views,loadControls,loads:()=>loadCount}
+  return {get,doc,win,progress,calls,buttons,player:instance,pluginEvents,change,resize,saves,views,loadControls,loads:()=>loadCount,zoomHistory,renderedPages}
 }
 
 test('PDF language change preserves active playback, paragraph controls and view',async()=>{
@@ -166,4 +169,16 @@ test('saved view waits for a hidden editor to have usable dimensions',async()=>{
  const delayed=deferred<any>();const h=await harness(false,new Map(),delayed);(h.doc as any).hidden=true;h.get('scroll-area').clientWidth=0;h.get('scroll-area').clientHeight=0
  delayed.resolve({view:{zoomMode:'manual',zoom:1.5,viewPage:2,pageOffsetRatio:.5,scrollLeftRatio:.5}});h.progress.resolve(null);await tick();assert.notEqual(h.get('zoom').textContent,'150%')
  ;(h.doc as any).hidden=false;h.get('scroll-area').clientWidth=800;h.get('scroll-area').clientHeight=600;h.doc.dispatch('visibilitychange');await tick();await tick();assert.equal(h.get('zoom').textContent,'150%');assert.equal(h.get('page').value,'2');assert.equal(h.get('scroll-area').scrollLeft,400)
+})
+
+test('saved manual view restores directly without flashing fit-width or rendering page 1',async()=>{
+ const first=await harness();first.progress.resolve(null)
+ const docKey=(first.saves[0]?.docKey) ?? (() => { first.get('zoom').dispatch('click'); first.win.dispatch('pagehide'); return first.saves[0]!.docKey })()
+ const views=new Map([[docKey,{zoomMode:'manual',zoom:1.5,viewPage:2,pageOffsetRatio:.4,scrollLeftRatio:.25}]])
+ const reopened=await harness(false,views);reopened.progress.resolve(null);await tick()
+ assert.deepEqual(reopened.zoomHistory,['150%'])
+ assert.deepEqual(reopened.renderedPages,[2])
+ assert.equal(reopened.get('pages-stack').style.visibility,'')
+ assert.equal(reopened.get('page').value,'2')
+ assert.equal(reopened.get('fit-width').attrs['aria-pressed'],'false')
 })

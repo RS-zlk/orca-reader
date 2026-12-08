@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "reader",
   "name": "Reader for Orca",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "OpenReader-style read-aloud plugin for Orca: single-column Chinese/English PDF, Markdown/TXT, LLM replies, and selected text with sentence-level highlighting powered by Fish Audio, Edge TTS, and OpenAI-compatible/local voices.",
   "author": {
     "name": "RS-zlk",
@@ -12,26 +12,26 @@
   "repository": "https://github.com/RS-zlk/orca-reader",
   "homepage": "https://github.com/RS-zlk/orca-reader",
   "license": "MIT",
-  "icon": "assets/icon.png",
+  "icon": "assets/icon.webp",
   "cover": {
-    "path": "assets/cover.png",
+    "path": "assets/cover.webp",
     "alt": "Reader for Orca reading a bilingual PDF with sentence-level highlighting next to the playback sidebar"
   },
   "screenshots": [
     {
-      "path": "assets/screenshot-pdf-dark.png",
+      "path": "assets/screenshot-pdf-dark.webp",
       "alt": "PDF reader in dark mode with sentence highlighting, paragraph headphone buttons, and the options popover open",
       "caption": "Single-column PDF reader with sentence highlighting and view options",
       "theme": "dark"
     },
     {
-      "path": "assets/screenshot-pdf-light.png",
+      "path": "assets/screenshot-pdf-light.webp",
       "alt": "PDF reader in light mode showing centered Chinese-English page rendering and active sentence highlight",
       "caption": "Clean light-mode PDF reading with pitch-preserved speed control",
       "theme": "light"
     },
     {
-      "path": "assets/screenshot-markdown-en.png",
+      "path": "assets/screenshot-markdown-en.webp",
       "alt": "Markdown reader with table of contents and skipped code blocks alongside the English settings sidebar",
       "caption": "Markdown reader with TOC, code-block skipping, and bilingual UI",
       "theme": "dark"

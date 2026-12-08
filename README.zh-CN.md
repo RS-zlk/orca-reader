@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icon.png" alt="Reader for Orca 图标" width="84" height="84" />
+  <img src="assets/icon.webp" alt="Reader for Orca 图标" width="84" height="84" />
 </p>
 
 <h1 align="center">Reader for Orca</h1>
@@ -16,7 +16,7 @@
 
 参考 [Zotero OpenReader](https://github.com/xujialiu/Zotero-OpenReader) 的 Orca 语音朗读插件，内置离线 PDF 渲染、Markdown/TXT 整篇朗读、大模型回复播报与逐句同步高亮。
 
-![Reader for Orca 总览](assets/cover.png)
+![Reader for Orca 总览](assets/cover.webp)
 
 ## 核心特性
 
@@ -46,7 +46,7 @@ orca plugin install RS-zlk/orca-reader
 3. 点击任意段落左侧的 **耳机按钮** 即可从该段起读或暂停；直接点击正文不会误触发播放。
 4. 点击右上角 `⋯` 按钮可展开视图与朗读选项（适宽、整页、反色护眼、自动滚屏、过滤页眉页脚、快速切换 TTS 引擎）。
 
-![深色模式 PDF 朗读与选项浮层](assets/screenshot-pdf-dark.png)
+![深色模式 PDF 朗读与选项浮层](assets/screenshot-pdf-dark.webp)
 
 ### 2. 进阶：接入高质量语音引擎
 
@@ -54,13 +54,13 @@ orca plugin install RS-zlk/orca-reader
 - **OpenAI 兼容 / 本地 TTS**：填写 OpenAI 或本地部署的 Kokoro / CosyVoice / Qwen3-TTS 地址（如 `http://127.0.0.1:8880/v1`）。
 - **本地音频缓存**：默认 300 MB LRU 磁盘缓存，可在设置页查看缓存占用或一键清空。
 
-![Markdown 阅读器与双语设置面板](assets/screenshot-markdown-en.png)
+![Markdown 阅读器与双语设置面板](assets/screenshot-markdown-en.webp)
 
 ### 明暗双主题自适应
 
 界面自动跟随 Orca 的浅色与深色主题，无需手动切换，切标签页返回后自动保留你上次的放大倍率与阅读位置。
 
-![浅色模式 PDF 朗读](assets/screenshot-pdf-light.png)
+![浅色模式 PDF 朗读](assets/screenshot-pdf-light.webp)
 
 ## 快捷键
 

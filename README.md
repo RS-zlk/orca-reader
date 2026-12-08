@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icon.png" alt="Reader for Orca icon" width="84" height="84" />
+  <img src="assets/icon.webp" alt="Reader for Orca icon" width="84" height="84" />
 </p>
 
 <h1 align="center">Reader for Orca</h1>
@@ -16,7 +16,7 @@
 
 An [OpenReader](https://github.com/xujialiu/Zotero-OpenReader)-inspired read-aloud plugin for **Orca** with offline PDF rendering, Markdown/TXT narration, AI agent reply playback, and sentence-level highlighting.
 
-![Reader for Orca overview](assets/cover.png)
+![Reader for Orca overview](assets/cover.webp)
 
 ## Features
 
@@ -47,7 +47,7 @@ orca plugin install RS-zlk/orca-reader
 2. Open any `.pdf`, `.md`, or `.txt` file in Orca and switch the editor view (top-right view selector) to **Reader for Orca**.
 3. Click the **headphone icon** beside any paragraph to start reading from that paragraph. Clicking body text will not accidentally trigger playback.
 
-![PDF reader dark mode with options popover](assets/screenshot-pdf-dark.png)
+![PDF reader dark mode with options popover](assets/screenshot-pdf-dark.webp)
 
 ### 2. Optional: High-Quality Voices (Fish Audio / Local TTS)
 
@@ -55,13 +55,13 @@ orca plugin install RS-zlk/orca-reader
 - **OpenAI-Compatible / Local TTS**: Point **Base URL** to OpenAI or a local server such as Kokoro, CosyVoice, or Qwen3-TTS (`http://127.0.0.1:8880/v1`).
 - **Audio Cache**: Synthesized clips are cached locally by `SHA-256(provider + model + voice + speed + text)` so replaying sentences never bills twice.
 
-![Markdown reader and bilingual settings sidebar](assets/screenshot-markdown-en.png)
+![Markdown reader and bilingual settings sidebar](assets/screenshot-markdown-en.webp)
 
 ### Light & Dark Appearance
 
 Reader for Orca automatically adapts to Orca's light and dark themes and preserves your zoom level and reading position when switching tabs.
 
-![PDF reader light mode](assets/screenshot-pdf-light.png)
+![PDF reader light mode](assets/screenshot-pdf-light.webp)
 
 ## Keyboard Shortcuts
 

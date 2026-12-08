@@ -136,29 +136,39 @@ function draw(pageNumber:number,refs:PdfCharSpanRef[],className:string) { for(co
 async function showSentence(sentence:PdfSentence,shouldScroll:boolean) {const p=pages[sentence.pageNumber-1];if(!p)return;await renderPage(p);if(sentences[player.getState().currentIndex]!==sentence || selectionMode)return;draw(sentence.pageNumber,sentence.spans,'or-pdf-sentence-box');if(shouldScroll && autoScroll.checked)(p.element.querySelector('.or-pdf-sentence-box')??p.element).scrollIntoView({behavior:'smooth',block:'center',inline:'nearest'})}
 function fullPlayback(index:number) { if(!sentences.length)return; if(selectionMode){selectionMode=false;player.load(sentences,index)} void player.jumpTo(index,true) }
 function indexFor(node:Node|null, offset=0):number {const element=node instanceof Element?node:node?.parentElement;const span=element?.closest<HTMLElement>('[data-item-index]');const page=span?.closest<HTMLElement>('[data-page]');if(!span||!page)return -1;const item=Number(span.dataset.itemIndex), num=Number(page.dataset.page);const idx=sentences.findIndex(s=>s.pageNumber===num&&s.spans.some(r=>r.itemIndex===item&&offset>=r.startInItem&&offset<r.endInItem));return idx>=0?idx:sentences.findIndex(s=>s.pageNumber===num&&s.spans.some(r=>r.itemIndex===item)) }
-async function load(bytes:ArrayBuffer) { flushView();const revision=++generation;wakeVisibilityWaiters();viewReady=false;viewRevision=0;restoringView=false;viewDirty=false;expectedScroll=null;selectionMode=false;pageInput.value='1';player.stop();observer?.disconnect();pages=[];sentences=[];stack.replaceChildren();showNotice(t(locale,'pdfLoading')); const data=new Uint8Array(bytes.slice(0));docKey=docKeyForPdfBytes(data);const currentKey=docKey;zoomMode='fit-width';zoom=1;try {const loaded=await pdfjsLib.getDocument({data,isEvalSupported:false,cMapUrl:'./vendor/cmaps/',cMapPacked:true,CMapReaderFactory:TextCMapReaderFactory,useWorkerFetch:false}).promise;if(revision!==generation){void loaded.destroy();return} const prev=pdf;pdf=loaded;void prev?.destroy();el('pages').textContent=String(loaded.numPages);pageInput.max=String(loaded.numPages);observer=new IntersectionObserver(entries=>{for(const entry of entries){const p=pages[Number((entry.target as HTMLElement).dataset.page)-1];if(!p)continue;p.intersecting=entry.isIntersecting;if(entry.isIntersecting)void renderPage(p).catch(e=>showNotice(String(e),true))}evictPages()},{root:scrollArea,rootMargin:'800px'});
- for(let n=1;n<=loaded.numPages;n++){const page=await loaded.getPage(n);const content=await page.getTextContent();if(revision!==generation)return;const element=document.createElement('div');element.className='or-pdf-page';element.dataset.page=String(n);const items=content.items.map(item=>'str' in item ? item as TextItem : ({str:'',transform:[1,0,0,1,0,0],width:0,height:0}));const row=document.createElement('div');row.className='or-pdf-page-row';const gutter=document.createElement('div');gutter.className='or-pdf-gutter';row.append(gutter,element);const p:Page={number:n,page,items,element,row,gutter,paragraphs:[],rendered:false,renderedZoom:zoom,rendering:null,intersecting:false,used:0};pages.push(p);layoutPage(p);stack.append(row);observer.observe(element)}
- if(pages.length && viewRevision===0 && !document.hidden && scrollArea.clientWidth>0 && scrollArea.clientHeight>0)applyZoom(computeFitZoom('fit-width'),{mode:'fit-width',debounceRenderMs:0,internal:true});
- rebuildSentences();loadedBytes=requestedBytes?.slice()??null;showNotice(sentences.length?'':t(locale,'pdfEmpty'));const interactionVersion=player.getInteractionVersion(), initialViewRevision=0
- const viewPromise=orca.plugin.request('pdf-view.get',{docKey:currentKey}).catch(()=>null)
- const progressPromise=orca.plugin.request('progress.get',{docKey:currentKey}).catch(()=>null)
- const viewResult=await viewPromise;if(revision!==generation)return
- const view=parsePdfView(viewResult?.view)
- const canRestore=()=>revision===generation && viewRevision===initialViewRevision && player.getInteractionVersion()===interactionVersion && !selectionMode && player.getState().status==='idle'
- await waitForLayout(revision);if(revision!==generation)return
- if(!view && canRestore() && zoomMode==='fit-width')applyZoom(computeFitZoom('fit-width'),{mode:'fit-width',debounceRenderMs:0,internal:true})
- if(view && canRestore() && !document.hidden && scrollArea.clientWidth>0 && scrollArea.clientHeight>0){
+async function load(bytes:ArrayBuffer) { flushView();const revision=++generation;wakeVisibilityWaiters();viewReady=false;viewRevision=0;restoringView=false;viewDirty=false;expectedScroll=null;selectionMode=false;pageInput.value='1';player.stop();observer?.disconnect();pages=[];sentences=[];stack.replaceChildren();stack.style.visibility='hidden';showNotice(t(locale,'pdfLoading')); const data=new Uint8Array(bytes.slice(0));docKey=docKeyForPdfBytes(data);const currentKey=docKey;zoomMode='fit-width';zoom=1;let viewSettled=false, settledView:PdfView|null=null;const viewPromise=orca.plugin.request('pdf-view.get',{docKey:currentKey}).catch(()=>null);void viewPromise.then(r=>{viewSettled=true;settledView=parsePdfView(r?.view)});const progressPromise=orca.plugin.request('progress.get',{docKey:currentKey}).catch(()=>null);const observePages=()=>{if(!observer)return;for(const p of pages)observer.observe(p.element)};const revealStack=()=>{if(revision===generation)stack.style.visibility=''};try {const loaded=await pdfjsLib.getDocument({data,isEvalSupported:false,cMapUrl:'./vendor/cmaps/',cMapPacked:true,CMapReaderFactory:TextCMapReaderFactory,useWorkerFetch:false}).promise;if(revision!==generation){void loaded.destroy();return} const prev=pdf;pdf=loaded;void prev?.destroy();el('pages').textContent=String(loaded.numPages);pageInput.max=String(loaded.numPages);observer=new IntersectionObserver(entries=>{for(const entry of entries){const p=pages[Number((entry.target as HTMLElement).dataset.page)-1];if(!p)continue;p.intersecting=entry.isIntersecting;if(entry.isIntersecting)void renderPage(p).catch(e=>showNotice(String(e),true))}evictPages()},{root:scrollArea,rootMargin:'800px'});
+ for(let n=1;n<=loaded.numPages;n++){const page=await loaded.getPage(n);const content=await page.getTextContent();if(revision!==generation)return;const element=document.createElement('div');element.className='or-pdf-page';element.dataset.page=String(n);const items=content.items.map(item=>'str' in item ? item as TextItem : ({str:'',transform:[1,0,0,1,0,0],width:0,height:0}));const row=document.createElement('div');row.className='or-pdf-page-row';const gutter=document.createElement('div');gutter.className='or-pdf-gutter';row.append(gutter,element);const p:Page={number:n,page,items,element,row,gutter,paragraphs:[],rendered:false,renderedZoom:zoom,rendering:null,intersecting:false,used:0};pages.push(p);layoutPage(p);stack.append(row)}
+ const applySavedView=async(view:PdfView,canRestore:()=>boolean)=>{
   restoringView=true
-  const target=pages[Math.min(pages.length,view.viewPage)-1]
-  applyZoom(view.zoomMode==='manual'?view.zoom:computeFitZoom(view.zoomMode,target),{mode:view.zoomMode,debounceRenderMs:0,internal:true})
-  if(target){await renderPage(target);await waitForLayout(revision);if(canRestore() && !document.hidden && scrollArea.clientWidth>0 && scrollArea.clientHeight>0){const area=scrollArea.getBoundingClientRect(), rect=target.element.getBoundingClientRect();scrollArea.scrollTop+=rect.top+view.pageOffsetRatio*rect.height-(area.top+scrollArea.clientTop);scrollArea.scrollLeft=view.scrollLeftRatio*Math.max(0,scrollArea.scrollWidth-scrollArea.clientWidth);expectedScroll={left:scrollArea.scrollLeft,top:scrollArea.scrollTop};pageInput.value=String(target.number)}}
-  if(revision===generation)restoringView=false
+  try{
+   const target=pages[Math.min(pages.length,view.viewPage)-1]
+   applyZoom(view.zoomMode==='manual'?view.zoom:computeFitZoom(view.zoomMode,target),{mode:view.zoomMode,internal:true,skipRender:true})
+   if(target){await waitForLayout(revision);if(canRestore() && !document.hidden && scrollArea.clientWidth>0 && scrollArea.clientHeight>0){const area=scrollArea.getBoundingClientRect(), rect=target.element.getBoundingClientRect();scrollArea.scrollTop+=rect.top+view.pageOffsetRatio*rect.height-(area.top+scrollArea.clientTop);scrollArea.scrollLeft=view.scrollLeftRatio*Math.max(0,scrollArea.scrollWidth-scrollArea.clientWidth);expectedScroll={left:scrollArea.scrollLeft,top:scrollArea.scrollTop};pageInput.value=String(target.number)}await renderPage(target)}
+  }finally{if(revision===generation)restoringView=false}
+ }
+ rebuildSentences();loadedBytes=requestedBytes?.slice()??null;showNotice(sentences.length?'':t(locale,'pdfEmpty'));const interactionVersion=player.getInteractionVersion(), initialViewRevision=0
+ const canRestore=()=>revision===generation && viewRevision===initialViewRevision && player.getInteractionVersion()===interactionVersion && !selectionMode && player.getState().status==='idle'
+ let view:PdfView|null
+ if(viewSettled && settledView){
+  view=settledView
+  await waitForLayout(revision);if(revision!==generation)return
+  if(canRestore() && !document.hidden && scrollArea.clientWidth>0 && scrollArea.clientHeight>0)await applySavedView(view,canRestore)
+  if(revision!==generation)return
+  observePages();revealStack()
+ }else{
+  if(pages.length && viewRevision===0 && !document.hidden && scrollArea.clientWidth>0 && scrollArea.clientHeight>0)applyZoom(computeFitZoom('fit-width'),{mode:'fit-width',debounceRenderMs:0,internal:true});
+  observePages();revealStack()
+  const viewResult=await viewPromise;if(revision!==generation)return
+  view=parsePdfView(viewResult?.view)
+  await waitForLayout(revision);if(revision!==generation)return
+  if(!view && canRestore() && zoomMode==='fit-width')applyZoom(computeFitZoom('fit-width'),{mode:'fit-width',debounceRenderMs:0,internal:true})
+  if(view && canRestore() && !document.hidden && scrollArea.clientWidth>0 && scrollArea.clientHeight>0)await applySavedView(view,canRestore)
  }
  if(revision!==generation)return
  viewReady=true;if(viewRevision!==initialViewRevision)scheduleView()
  const result=await progressPromise;if(!canRestore())return
  if(result?.progress && sentences.length){const index=Math.max(0,Math.min(sentences.length-1,result.progress.sentenceIndex));await player.jumpTo(index,false);if(revision!==generation || viewRevision!==initialViewRevision)return;const progressVersion=player.getInteractionVersion();if(!view){const target=pages[(result.progress.page??sentences[index]!.pageNumber)-1];if(target){await renderPage(target);if(revision===generation && viewRevision===initialViewRevision && player.getInteractionVersion()===progressVersion)target.element.scrollIntoView({block:'center'})}}showNotice(t(locale,'pdfRestored'))}
- }catch(e){if(revision===generation){requestedBytes=null;loadedBytes=null;showNotice(t(locale,'pdfFailed',{error:String(e)}),true)}}}
+ }catch(e){if(revision===generation){requestedBytes=null;loadedBytes=null;revealStack();showNotice(t(locale,'pdfFailed',{error:String(e)}),true)}}}
 void orca.plugin.request('locale.report',{locale:orca.locale || (typeof navigator !== 'undefined' ? navigator.language : '')}).catch(()=>{})
 const disposables=[orca.on('theme',({colorScheme})=>{document.documentElement.classList.toggle('dark',colorScheme==='dark');document.documentElement.classList.toggle('light',colorScheme==='light')})]
 const documentDisposable=orca.document?.onDidChange(doc=>{if(doc.content.kind!=='bytes')return;const bytes=new Uint8Array(doc.content.bytes);if(sameBytes(requestedBytes,bytes) || (!requestedBytes && sameBytes(loadedBytes,bytes)))return;requestedBytes=bytes.slice();void load(doc.content.bytes)});if(documentDisposable)disposables.push(documentDisposable)
@@ -178,7 +188,7 @@ function computeFitZoom(mode:'fit-width'|'fit-page',target?:Page):number {
  const vp=p.page.getViewport({scale:1}), availW=Math.max(240,scrollArea.clientWidth-66), availH=Math.max(240,scrollArea.clientHeight-36)
  return Math.max(.5,Math.min(3,mode==='fit-width'?availW/vp.width:Math.min(availW/vp.width,availH/vp.height)))
 }
-function applyZoom(nextZoom:number,options:{mode?:'manual'|'fit-width'|'fit-page';debounceRenderMs?:number;anchorClientX?:number;anchorClientY?:number;internal?:boolean}={}) {
+function applyZoom(nextZoom:number,options:{mode?:'manual'|'fit-width'|'fit-page';debounceRenderMs?:number;anchorClientX?:number;anchorClientY?:number;internal?:boolean;skipRender?:boolean}={}) {
  if(!options.internal)viewRevision++
  const rect=scrollArea.getBoundingClientRect(), x=(options.anchorClientX??rect.left+scrollArea.clientWidth/2)-rect.left-scrollArea.clientLeft, y=(options.anchorClientY??rect.top+scrollArea.clientHeight/2)-rect.top-scrollArea.clientTop
  // Anchor to a page rather than the whole stack, whose fixed gaps do not scale.
@@ -191,7 +201,7 @@ function applyZoom(nextZoom:number,options:{mode?:'manual'|'fit-width'|'fit-page
  expectedScroll={left:scrollArea.scrollLeft,top:scrollArea.scrollTop}
  if(!options.internal)scheduleView()
  clearTimeout(zoomTimer)
- if(oldZoom===zoom && pages.every(p=>!p.rendered || p.renderedZoom===zoom))return
+ if(options.skipRender || (oldZoom===zoom && pages.every(p=>!p.rendered || p.renderedZoom===zoom)))return
  const rerender=()=>{zoomTimer=undefined;const area=scrollArea.getBoundingClientRect();for(const p of pages){const r=p.element.getBoundingClientRect();if(r.bottom<area.top-800||r.top>area.bottom+800)continue;void renderPage(p).then(()=>{const active=selectionMode?undefined:sentences[player.getState().currentIndex];if(active?.pageNumber===p.number)draw(p.number,active.spans,'or-pdf-sentence-box')}).catch(e=>showNotice(String(e),true))}}
  if(options.debounceRenderMs===0)rerender();else zoomTimer=setTimeout(rerender,options.debounceRenderMs??0)
 }

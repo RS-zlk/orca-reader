@@ -1,6 +1,6 @@
 import * as esbuild from 'esbuild'
 import { cp, mkdir, access, rm, readdir, readFile, writeFile } from 'node:fs/promises'
-import { resolve, dirname } from 'node:path'
+import { resolve, dirname, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -19,6 +19,10 @@ async function copyPdfVendor() {
   const vendorDir = resolve(root, 'editor/pdf/vendor')
   await rm(resolve(vendorDir, 'standard_fonts'), { recursive: true, force: true })
   await mkdir(vendorDir, { recursive: true })
+  await cp(
+    resolve(root, 'node_modules/pdfjs-dist/build/pdf.min.mjs'),
+    resolve(vendorDir, 'pdf.min.mjs')
+  )
   await cp(
     resolve(root, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs'),
     resolve(vendorDir, 'pdf.worker.min.mjs')
@@ -45,15 +49,26 @@ async function buildEntry(entryRel, outRel) {
     console.log(`[build-ui] skip missing entry: ${entryRel}`)
     return
   }
+  const outAbs = resolve(root, outRel)
+  const pdfVendorRel = relative(dirname(outAbs), resolve(root, 'editor/pdf/vendor/pdf.min.mjs')).replaceAll('\\', '/')
+  const pdfImportPath = pdfVendorRel.startsWith('.') ? pdfVendorRel : `./${pdfVendorRel}`
   await esbuild.build({
     entryPoints: [entry],
-    outfile: resolve(root, outRel),
+    outfile: outAbs,
     bundle: true,
     format: 'esm',
     platform: 'browser',
     target: ['es2022'],
     sourcemap: false,
-    minify: false
+    minify: false,
+    plugins: [
+      {
+        name: 'shared-pdfjs-vendor',
+        setup(build) {
+          build.onResolve({ filter: /^pdfjs-dist$/ }, () => ({ path: pdfImportPath, external: true }))
+        }
+      }
+    ]
   })
   console.log(`[build-ui] built ${outRel}`)
 }
