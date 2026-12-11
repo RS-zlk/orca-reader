@@ -76,6 +76,9 @@ test('PDF language change preserves active playback, paragraph controls and view
 
 test('PDF paragraphs use page-local indices mapped to global queue; body and Space do not toggle',async()=>{
   const h=await harness();const buttons=h.buttons();assert.deepEqual(buttons.map(b=>b.length),[2,2]);assert.ok(Math.abs(parseFloat(buttons[0]![0]!.style.top)-20*(734/300))<0.01)
+  const gutter=h.get('pages-stack').children[0]!.children[0]!;const initialLeft=parseFloat(gutter.style.left)
+  assert.ok(initialLeft>0);assert.ok(initialLeft+30<40*(734/300))
+  h.get('zoom-in').dispatch('click');assert.ok(parseFloat(gutter.style.left)>initialLeft)
   h.calls.length=0;h.get('pages-stack').dispatch('click');h.get('pages-stack').dispatch('dblclick');assert.equal(h.calls.length,0)
   buttons[1]![0]!.dispatch('click');assert.equal(h.calls.at(-1)?.action,'jump');assert.equal(h.calls.at(-1)?.index,2)
   buttons[1]![0]!.dispatch('click');assert.equal(h.player.status,'paused')

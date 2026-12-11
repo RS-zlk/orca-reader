@@ -1804,6 +1804,9 @@ function layoutPage(p) {
   p.element.style.width = `${vp.width}px`;
   p.element.style.height = `${vp.height}px`;
   p.gutter.style.height = `${vp.height}px`;
+  const leftEdges = p.paragraphs.map(({ para }) => pdfjsLib.Util.transform(vp.transform, [1, 0, 0, 1, para.minX, para.anchorY])[4]).filter(Number.isFinite).sort((a, b) => a - b);
+  const bodyLeft = leftEdges[Math.floor((leftEdges.length - 1) * 0.2)] ?? 30;
+  p.gutter.style.left = `${Math.max(0, Math.min(vp.width - 30, bodyLeft - 34))}px`;
   p.element.classList.toggle("is-inverted", invert.checked);
   for (const child of Array.from(p.element.children)) {
     child.style.transformOrigin = "0 0";

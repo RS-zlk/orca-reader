@@ -300,8 +300,8 @@ html.dark #scroll-area { background: color-mix(in srgb, var(--or-bg) 90%, var(--
 @media (prefers-reduced-transparency: reduce) { .or-toolbar { background: var(--or-surface); backdrop-filter: none; } }
 @media (prefers-contrast: more), (forced-colors: active) { .or-btn, .or-input, .or-select, .or-options-popover { outline: 1px solid currentColor; } }
 
-.or-pdf-page-row { display:flex; align-items:flex-start; }
-.or-pdf-gutter { width:30px; flex:none; position:relative; pointer-events:none; }
+.or-pdf-page-row { display:flex; align-items:flex-start; position:relative; }
+.or-pdf-gutter { width:30px; position:absolute; top:0; z-index:5; pointer-events:none; }
 .or-pdf-track { position:relative; height:100%; pointer-events:none; }
 .or-pdf-gutter.is-scrollable .or-pdf-track { overflow-y:auto; pointer-events:auto; scrollbar-width:none; }
 .or-pdf-gutter.is-scrollable .or-pdf-track::-webkit-scrollbar { display:none; }
