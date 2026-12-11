@@ -415,6 +415,11 @@ var messages = {
     jump: "\u70B9\u51FB\u8DF3\u8F6C",
     codeOmitted: "\uFF08\u6B64\u5904\u7701\u7565\u4E00\u6BB5\u4EE3\u7801\uFF09",
     codeOmittedLang: "\uFF08\u6B64\u5904\u7701\u7565\u4E00\u6BB5 {language} \u4EE3\u7801\uFF09",
+    readingWidth: "\u9605\u8BFB\u5BBD\u5EA6",
+    widthCompact: "\u7D27\u51D1 (72ch)",
+    widthMedium: "\u9002\u4E2D (96ch)",
+    widthWide: "\u5BBD\u5C4F (120ch)",
+    widthFull: "\u6EE1\u5BBD (100%)",
     language: "\u8BED\u8A00",
     languageAuto: "\u8DDF\u968F\u7CFB\u7EDF",
     chinese: "\u7B80\u4F53\u4E2D\u6587",
@@ -478,6 +483,11 @@ var messages = {
     jump: "Jump to section",
     codeOmitted: "(Code block omitted)",
     codeOmittedLang: "({language} code block omitted)",
+    readingWidth: "Reading width",
+    widthCompact: "Compact (72ch)",
+    widthMedium: "Medium (96ch)",
+    widthWide: "Wide (120ch)",
+    widthFull: "Full width (100%)",
     language: "Language",
     languageAuto: "System Default",
     chinese: "\u7B80\u4F53\u4E2D\u6587",
@@ -658,14 +668,81 @@ function cleanMarkdownForSpeech(markdown, options = {}) {
       return codeBlockPlaceholder(langRaw, options.locale);
     }
   );
+  const inlineCode = [];
+  text = text.replace(/`([^`\n]+)`/g, (_match, code) => {
+    inlineCode.push(code);
+    return `${INLINE_TOKEN}C${inlineCode.length - 1}${INLINE_TOKEN}`;
+  });
+  text = text.replace(/<!--[\s\S]*?-->/g, "");
+  text = text.replace(/^\s*\[[^\]]+\]:\s*\S+[^\n]*$/gm, "");
+  text = text.replace(/<\/?[a-zA-Z][a-zA-Z0-9-]*(?:[ \t]+[a-zA-Z_:][\w:.-]*[ \t]*=[ \t]*(?:"[^"<>\n]*"|'[^'<>\n]*'|[^\s<>`=]+))*[ \t]*\/?>/g, "");
   const lines = text.split("\n");
   const cleanedLines = [];
-  for (const line of lines) {
+  let inTable = false;
+  const isSeparator = (line) => {
+    const cells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
+    return line.includes("|") && cells.every((cell) => /^\s*:?-+:?\s*$/.test(cell));
+  };
+  const cellCount = (line) => {
+    let value = line.trim().replace(/^\|/, "");
+    if (value.endsWith("|") && !value.endsWith("\\|")) value = value.slice(0, -1);
+    let count = 1, ticks = 0;
+    for (let i = 0; i < value.length; i++) {
+      if (value[i] === "\\" && value[i + 1] === "|") {
+        i++;
+        continue;
+      }
+      if (value[i] === "`") {
+        let end = i + 1;
+        while (value[end] === "`") end++;
+        const length = end - i;
+        if (!ticks) ticks = length;
+        else if (ticks === length) ticks = 0;
+        i = end - 1;
+        continue;
+      }
+      if (value[i] === "|" && !ticks) count++;
+    }
+    return count;
+  };
+  const speechTableLine = (line) => {
+    let output = "", code = 0;
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i];
+      if (char === "\\" && line[i + 1] === "|") {
+        output += "|";
+        i++;
+        continue;
+      }
+      if (char === "`") {
+        let end = i + 1;
+        while (line[end] === "`") end++;
+        const length = end - i;
+        if (!code) code = length;
+        else if (code === length) code = 0;
+        output += line.slice(i, end);
+        i = end - 1;
+        continue;
+      }
+      output += char === "|" && !code ? " " : char;
+    }
+    return output.trim();
+  };
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const line = lines[lineIndex];
+    if (isSeparator(line) && lineIndex > 0 && lines[lineIndex - 1].includes("|") && cellCount(line) === cellCount(lines[lineIndex - 1])) {
+      inTable = true;
+      cleanedLines.push("");
+      continue;
+    }
+    const next = lines[lineIndex + 1] ?? "";
+    const header = line.includes("|") && isSeparator(next) && cellCount(line) === cellCount(next);
+    if (inTable && !line.includes("|")) inTable = false;
     if (isHorizontalRuleLine(line)) {
       cleanedLines.push("");
       continue;
     }
-    let current = line;
+    let current = header || inTable ? speechTableLine(line) : line;
     while (/^ {0,3}>[ \t]?/.test(current)) {
       current = current.replace(/^ {0,3}>[ \t]?/, "");
     }
@@ -678,11 +755,6 @@ function cleanMarkdownForSpeech(markdown, options = {}) {
   text = text.replace(/!\[[^\]]*\]\[[^\]]*\]/g, "");
   text = text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
   text = text.replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1");
-  const inlineCode = [];
-  text = text.replace(/`([^`\n]+)`/g, (_match, code) => {
-    inlineCode.push(code);
-    return `${INLINE_TOKEN}C${inlineCode.length - 1}${INLINE_TOKEN}`;
-  });
   text = text.replace(/\*\*\*(?=\S)([^*\n]*?\S)\*\*\*/g, "$1");
   text = text.replace(/___(?=\S)([^_\n]*?\S)___/g, "$1");
   text = text.replace(/\*\*(?=\S)([^*\n]*?\S)\*\*/g, "$1");
@@ -929,7 +1001,19 @@ function extractSingleColumnChinesePage(items, options) {
     line.x = Math.min(line.x, e.x);
   }
   lines.sort((a, b) => b.y - a.y);
-  for (const line of lines) line.entries.sort((a, b) => a.x - b.x);
+  for (const line of lines) {
+    line.entries.sort((a, b) => a.x - b.x);
+    const sizes = line.entries.filter((e) => e.item.str.trim()).map((e) => ({ height: e.height, weight: e.item.str.trim().length })).sort((a, b) => a.height - b.height);
+    const halfway = sizes.reduce((sum, size) => sum + size.weight, 0) / 2;
+    let weight = 0;
+    for (const size of sizes) {
+      weight += size.weight;
+      if (weight >= halfway) {
+        line.height = size.height;
+        break;
+      }
+    }
+  }
   let filteredCount = 0;
   const kept = lines.filter((line, lineIdx) => {
     const text = normalizePdfStr(line.entries.map((e) => e.item.str).join("")).trim();
@@ -955,7 +1039,7 @@ function extractSingleColumnChinesePage(items, options) {
   }
   steps.sort((a, b) => a - b);
   const medianStep = steps.length ? (steps[Math.floor((steps.length - 1) / 2)] + steps[Math.floor(steps.length / 2)]) / 2 : median * 1.5;
-  const paraGapThreshold = Math.max(median * 1.55, medianStep * 1.32);
+  const paraGapThreshold = Math.max(median * 1.7, medianStep * 1.55);
   const paragraphs = [];
   let current = { text: "", map: [], minX: Infinity };
   const append = (s, refs) => {
@@ -972,9 +1056,12 @@ function extractSingleColumnChinesePage(items, options) {
     const lineText = normalizePdfStr(line.entries.map((e) => e.item.str).join(""));
     const dy = previous ? previous.y - line.y : 0;
     const endsSentence = /[。！？!?；;.]\s*[”’」』》）)]*\s*$/.test(current.text);
-    const headingJump = previous && (previous.height > median * 1.2 || line.height > median * 1.2);
+    const previousText = previous?.entries.map((e) => e.item.str).join("").trim() ?? "";
+    const headingJump = previous && (previous.height > median * 1.2 && previous.height > line.height * 1.2 && previousText.length < 80 || line.height > median * 1.2 && line.height > previous.height * 1.2 && lineText.trim().length < 80);
     const indent = previous && endsSentence && line.x - previous.x > line.height * 1.4;
-    if (previous && (dy > paraGapThreshold || headingJump || indent)) flush();
+    const listItem = /^\s*(?:\d{1,3}[.、)）](?!\d)|[（(]\d{1,3}[）)]|[•●▪◦])\s*\S/.test(lineText);
+    const sentenceGap = endsSentence && dy > medianStep * 1.3 && dy > median * 1.4;
+    if (previous && (dy > paraGapThreshold || headingJump || indent || listItem || sentenceGap)) flush();
     current.first ??= line;
     current.minX = Math.min(current.minX, line.x);
     if (current.text) {
@@ -1020,7 +1107,14 @@ function extractSingleColumnChinesePage(items, options) {
         map.push(paragraph.map[i] ?? null);
       }
     }
-    for (const chunk of splitIntoSentences(text, { maxChars: options.maxChars ?? 260 })) {
+    const chunks = splitIntoSentences(text, { maxChars: options.maxChars ?? 260 });
+    if (chunks.length > 1 && /^\d{1,3}\.$/.test(chunks[0].text) && chunks[1].endOffset - chunks[0].startOffset <= (options.maxChars ?? 260)) {
+      const first = chunks.shift();
+      const next = chunks[0];
+      next.startOffset = first.startOffset;
+      next.text = text.slice(next.startOffset, next.endOffset).trim();
+    }
+    for (const chunk of chunks) {
       const spans = [];
       for (let i = chunk.startOffset; i < chunk.endOffset; i++) {
         const ref = map[i];

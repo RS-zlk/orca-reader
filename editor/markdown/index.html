@@ -56,6 +56,16 @@
             <option value="macos-say">macOS</option>
           </select>
 
+          <div class="or-field">
+            <span class="or-label" data-i18n="readingWidth">阅读宽度</span>
+            <select id="or-width" class="or-select" aria-label="阅读宽度" data-i18n-aria-label="readingWidth" title="阅读宽度" data-i18n-title="readingWidth">
+              <option value="compact" data-i18n="widthCompact">紧凑 (72ch)</option>
+              <option value="medium" selected data-i18n="widthMedium">适中 (96ch)</option>
+              <option value="wide" data-i18n="widthWide">宽屏 (120ch)</option>
+              <option value="full" data-i18n="widthFull">满宽 (100%)</option>
+            </select>
+          </div>
+
           <label class="or-checkbox-label" title="代码块仅朗读一句提示，不逐行朗读" data-i18n-title="static_65ef61d4d608">
             <input id="or-skip-code" type="checkbox" checked />
             <span><span data-i18n="static_749dd4a4b99a">跳过代码</span></span>

@@ -38,7 +38,15 @@ export function extractSingleColumnChinesePage(items: PdfTextItemLike[], options
     line.entries.push(e); line.height = Math.max(line.height, e.height); line.x = Math.min(line.x, e.x)
   }
   lines.sort((a,b) => b.y-a.y)
-  for (const line of lines) line.entries.sort((a,b) => a.x-b.x)
+  for (const line of lines) {
+    line.entries.sort((a,b) => a.x-b.x)
+    // A large symbol or Latin fragment must not make the whole line a heading.
+    // Use the character-weighted median font size after grouping the line.
+    const sizes = line.entries.filter(e => e.item.str.trim()).map(e => ({ height: e.height, weight: e.item.str.trim().length })).sort((a, b) => a.height - b.height)
+    const halfway = sizes.reduce((sum, size) => sum + size.weight, 0) / 2
+    let weight = 0
+    for (const size of sizes) { weight += size.weight; if (weight >= halfway) { line.height = size.height; break } }
+  }
   let filteredCount = 0
   const kept = lines.filter((line, lineIdx) => {
     const text = normalizePdfStr(line.entries.map(e => e.item.str).join('')).trim()
@@ -67,7 +75,10 @@ export function extractSingleColumnChinesePage(items: PdfTextItemLike[], options
   const medianStep = steps.length
     ? (steps[Math.floor((steps.length - 1) / 2)]! + steps[Math.floor(steps.length / 2)]!) / 2
     : median * 1.5
-  const paraGapThreshold = Math.max(median * 1.55, medianStep * 1.32)
+  // PDF text metrics can report a line's font size as its height, while the
+  // actual baseline spacing varies by font and layout. Leave more room above
+  // the typical line step so loose leading is not mistaken for a paragraph.
+  const paraGapThreshold = Math.max(median * 1.7, medianStep * 1.55)
   const paragraphs: Array<{ text: string; map: Ref[]; first?: Line; minX: number }> = []
   let current: { text: string; map: Ref[]; first?: Line; minX: number } = { text: '', map: [], minX: Infinity }
   const append = (s: string, refs: Ref[]) => { current.text += s; current.map.push(...refs) }
@@ -78,9 +89,19 @@ export function extractSingleColumnChinesePage(items: PdfTextItemLike[], options
     const lineText = normalizePdfStr(line.entries.map(e => e.item.str).join(''))
     const dy = previous ? previous.y - line.y : 0
     const endsSentence = /[。！？!?；;.]\s*[”’」』》）)]*\s*$/.test(current.text)
-    const headingJump = previous && (previous.height > median * 1.2 || line.height > median * 1.2)
+    const previousText = previous?.entries.map(e => e.item.str).join('').trim() ?? ''
+    const headingJump = previous && (
+      (previous.height > median * 1.2 && previous.height > line.height * 1.2 && previousText.length < 80) ||
+      (line.height > median * 1.2 && line.height > previous.height * 1.2 && lineText.trim().length < 80)
+    )
     const indent = previous && endsSentence && line.x - previous.x > line.height * 1.4
-    if (previous && (dy > paraGapThreshold || headingJump || indent)) flush()
+    // Numbered and bulleted items often use hanging indents, so comparing only
+    // adjacent line starts misses each new item. Do not treat decimals as lists.
+    const listItem = /^\s*(?:\d{1,3}[.、)）](?!\d)|[（(]\d{1,3}[）)]|[•●▪◦])\s*\S/.test(lineText)
+    // A modest extra gap after a complete sentence is useful evidence even
+    // when it is smaller than the unconditional paragraph-gap threshold.
+    const sentenceGap = endsSentence && dy > medianStep * 1.3 && dy > median * 1.4
+    if (previous && (dy > paraGapThreshold || headingJump || indent || listItem || sentenceGap)) flush()
     current.first ??= line
     current.minX = Math.min(current.minX, line.x)
     if (current.text) {
@@ -118,7 +139,15 @@ export function extractSingleColumnChinesePage(items: PdfTextItemLike[], options
       if (/\s/.test(ch)) { if (!text || text.endsWith(' ')) continue; text += ' '; map.push(paragraph.map[i] ?? null) }
       else { text += ch; map.push(paragraph.map[i] ?? null) }
     }
-    for (const chunk of splitIntoSentences(text, { maxChars: options.maxChars ?? 260 })) {
+    const chunks = splitIntoSentences(text, { maxChars: options.maxChars ?? 260 })
+    // A numbered list marker is not a sentence to synthesize on its own.
+    if (chunks.length > 1 && /^\d{1,3}\.$/.test(chunks[0]!.text) && chunks[1]!.endOffset - chunks[0]!.startOffset <= (options.maxChars ?? 260)) {
+      const first = chunks.shift()!
+      const next = chunks[0]!
+      next.startOffset = first.startOffset
+      next.text = text.slice(next.startOffset, next.endOffset).trim()
+    }
+    for (const chunk of chunks) {
       const spans: PdfCharSpanRef[] = []
       for (let i=chunk.startOffset;i<chunk.endOffset;i++) {
         const ref=map[i]; if (!ref) continue

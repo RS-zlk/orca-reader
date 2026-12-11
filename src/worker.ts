@@ -8,6 +8,7 @@ import { SharedRequests } from './tts/shared-requests.ts'
 import { AudioCache, buildCacheKey } from './cache/audio-cache.ts'
 import { readSystemClipboard } from './platform/clipboard.ts'
 import { readAllowedFileChunk, scanWorkspaceDocs } from './platform/workspace-docs.ts'
+import { readMarkdownImageChunk } from './platform/markdown-images.ts'
 import { OrcaAgentReader } from './agent/reader.ts'
 import { PdfViewStore } from './pdf-view-store.ts'
 import { resolveLocale, t, translateExistingMessage } from '../shared/i18n.ts'
@@ -465,6 +466,11 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     const { allLocalPaths } = await resolveWorkspaces()
     try { return await readAllowedFileChunk(input.fullPath, allLocalPaths, input.offset, input.length) }
     catch (error) { throw localizeError(error) }
+  })
+
+  orca.panels.handle('markdown.readImageChunk', async input => {
+    const { focusedPath, allLocalPaths } = await resolveWorkspaces()
+    return readMarkdownImageChunk(input, focusedPath, allLocalPaths)
   })
 
   // -------------------------------------------------------------------------

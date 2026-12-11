@@ -6,6 +6,9 @@ import { DEFAULT_SETTINGS } from '../src/tts/types.ts'
 
 type Listener = (event: any) => void
 class FakeElement {
+  static ELEMENT_NODE = 1
+  nodeType = 1
+  parentElement: FakeElement | null = null
   listeners = new Map<string, Listener[]>()
   children: FakeElement[] = []
   dataset: Record<string, string> = {}
@@ -22,7 +25,11 @@ class FakeElement {
     remove: (name: string) => { this.classes.delete(name) }
   }
   tagName = 'DIV'
+  className = ''
+  src = ''
+  alt = ''
   textContent = ''
+  value = ''
   title = ''
   hidden = false
   checked = false
@@ -34,14 +41,18 @@ class FakeElement {
   dispatch(name: string, event: any = {}): void {
     for (const listener of this.listeners.get(name) ?? []) listener(event)
   }
-  appendChild(child: FakeElement): FakeElement { this.children.push(child); return child }
-  replaceChildren(): void { this.children = [] }
+  appendChild(child: FakeElement): FakeElement { child.parentElement = this; this.children.push(child); return child }
+  replaceChildren(...children: FakeElement[]): void { this.children = children }
   contains(): boolean { return true }
   setAttribute(name: string, value: string): void { this.attrs[name] = value }
   scrollIntoView(): void {}
+  closest(selector: string): FakeElement | null {
+    if (selector === '.or-sentence' && this.className.split(/\s+/).includes('or-sentence')) return this
+    return this.parentElement?.closest(selector) ?? null
+  }
 }
 
-async function editorHarness(progressRequest?: Promise<{ progress: { sentenceIndex: number } }>) {
+async function editorHarness(progressRequest?: Promise<{ progress: { sentenceIndex: number } }>, imageRequest?: (input: any) => Promise<any>, initialStorage?: Record<string, unknown>) {
   const events = new FakeElement()
   const elements = new Map<string, FakeElement>()
   const get = (id: string): FakeElement => {
@@ -60,18 +71,26 @@ async function editorHarness(progressRequest?: Promise<{ progress: { sentenceInd
   }
   const document = Object.assign(events, {
     documentElement: root, getElementById: get,
-    createElement: () => new FakeElement(), createTextNode: () => new FakeElement()
+    createElement: (name: string) => Object.assign(new FakeElement(), { tagName: name.toUpperCase() }), createTextNode: () => new FakeElement()
   })
   const calls: Array<{ action: string; index?: number; texts?: string[] }> = []
   let theme: ((value: { colorScheme: 'light' | 'dark' }) => void) | undefined
   let player: any
   let removedRanges = 0
+  const revoked: string[] = []
   selection.removeAllRanges = () => { removedRanges++ }
   let documentChange: ((value: { content: { kind: 'text'; text: string } }) => void) | undefined
   const pluginEvents = new Map<string, Function>()
+  const storageData = new Map<string, unknown>(Object.entries(initialStorage ?? {}))
+  const storageListeners: Array<(change: { key: string }) => void> = []
   const orca = {
     locale: 'zh-CN',
     on: (_name: string, listener: typeof theme) => { theme = listener; return { dispose() {} } },
+    storage: {
+      get: async (key: string) => storageData.has(key) ? storageData.get(key) : null,
+      set: async (key: string, value: unknown) => { storageData.set(key, value) },
+      onDidChange: (listener: (change: { key: string }) => void) => { storageListeners.push(listener); return { dispose() {} } }
+    },
     document: { onDidChange: (listener: NonNullable<typeof documentChange>) => {
       documentChange = listener
       listener({ content: { kind: 'text', text: '# 标题\n\n第一句。第二句。第三句。' } })
@@ -79,9 +98,10 @@ async function editorHarness(progressRequest?: Promise<{ progress: { sentenceInd
     } },
     plugin: {
       on: (name: string, listener: Function) => { pluginEvents.set(name, listener); return { dispose() {} } },
-      request: async (name: string) => {
+      request: async (name: string, input: any) => {
         if (name === 'settings.read') throw new Error('use defaults')
         if (name === 'progress.get') return progressRequest ?? { progress: { sentenceIndex: 1 } }
+        if (name === 'markdown.readImageChunk' && imageRequest) return imageRequest(input)
         return { ok: true }
       }
     }
@@ -117,12 +137,13 @@ async function editorHarness(progressRequest?: Promise<{ progress: { sentenceInd
   })
   runInNewContext(bundle.outputFiles[0]!.text, {
     document, orca, calls, setPlayer: (p: any) => { player = p }, Node: FakeElement, Element: FakeElement,
+    Blob, atob, btoa, URL: { createObjectURL: () => 'blob:test', revokeObjectURL: (url: string) => revoked.push(url) },
     window: { addEventListener() {}, getSelection: () => selection, innerWidth: 1000,
       requestAnimationFrame: () => 1, cancelAnimationFrame() {} },
     setTimeout, clearTimeout
   })
   await new Promise<void>((resolve) => setImmediate(resolve))
-  return { document, get, root, calls, selection, player, pluginEvents, removedRanges: () => removedRanges, getTheme: () => theme, getDocumentChange: () => documentChange }
+  return { document, get, root, calls, selection, player, pluginEvents, storageData, emitStorageChange: (key: string) => { for (const listener of storageListeners) listener({ key }) }, revoked, removedRanges: () => removedRanges, getTheme: () => theme, getDocumentChange: () => documentChange }
 }
 
 test('Markdown language change updates playback labels without rebuilding the queue', async () => {
@@ -189,6 +210,98 @@ test('Markdown theme events and current-document replay update the actual editor
   assert.equal(h.root.classes.has('dark'), false)
   h.getDocumentChange()!({ content: { kind: 'text', text: '没有标题。' } })
   assert.equal(h.get('or-doc-title').textContent, 'Markdown 文档')
+})
+
+test('table cells share one playback control and preserve sentence order', async () => {
+  const h = await editorHarness()
+  h.getDocumentChange()!({ content: { kind: 'text', text: '| A | B |\n| --- | ---: |\n| 第一句。第二句。 | 最后。 |\n后续。' } })
+  const article = h.get('or-article')
+  const wrapper = article.children[0]!
+  assert.equal(wrapper.className, 'or-md-table-wrap')
+  assert.equal(wrapper.children[0]!.children.length, 2)
+  assert.deepEqual(Array.from(h.player.sentences, (sentence: { text: string }) => sentence.text), ['A', 'B', '第一句。', '第二句。', '最后。', '后续。'])
+  const button = wrapper.children.at(-1)!.children[0]!
+  h.calls.length = 0
+  button.dispatch('click', { stopPropagation() {} })
+  assert.equal(h.calls.at(-1)?.index, 0)
+})
+
+test('images preserve surrounding sentences, references and error fallback', async () => {
+  const requests: string[] = []
+  const h = await editorHarness(undefined, async input => { requests.push(input.src); throw new Error('missing') })
+  h.getDocumentChange()!({ content: { kind: 'text', text: '前文 ![说明][Logo] 后文。\n\n[logo]: assets/logo.png "logo"\n\n<p><img src=bad.png alt=失败 /></p>\n\n```\n<img src="ignored.png">\n```' } })
+  await new Promise<void>(resolve => setImmediate(resolve))
+  const all = (node: FakeElement): FakeElement[] => [node, ...node.children.flatMap(all)]
+  const nodes = all(h.get('or-article'))
+  assert.deepEqual(requests, ['assets/logo.png', 'bad.png'])
+  assert.ok(nodes.some(node => node.className === 'or-md-img-fallback' && node.textContent === '说明'))
+  assert.ok(nodes.some(node => node.className === 'or-md-img-fallback' && node.textContent === '失败'))
+  assert.deepEqual(Array.from(h.player.sentences.slice(0, 2), (s: {text:string}) => s.text), ['前文', '后文。'])
+})
+
+test('unquoted HTML image URLs keep path slashes and centered wrappers', async () => {
+  const requests: string[] = []
+  const h = await editorHarness(undefined, async input => { requests.push(input.src); throw new Error('missing') })
+  h.getDocumentChange()!({ content: { kind: 'text', text: '<p align="center"><img src=https://example.test/a/b.png alt=logo/></p>' } })
+  await new Promise<void>(r => setImmediate(r))
+  assert.deepEqual(requests, ['https://example.test/a/b.png'])
+  assert.equal(h.get('or-article').children[0]!.style.textAlign, 'center')
+})
+
+test('stale image result cannot change a replacement document', async () => {
+  let resolve!: (value: unknown) => void
+  const pending = new Promise(r => { resolve = r })
+  const h = await editorHarness(undefined, () => pending)
+  h.getDocumentChange()!({ content: { kind: 'text', text: '![old](old.png)' } })
+  const oldHolder = h.get('or-article').children[0]!.children[0]!
+  h.getDocumentChange()!({ content: { kind: 'text', text: '新文档。' } })
+  resolve({ base64: 'eA==', mime: 'image/png', totalBytes: 1, nextOffset: 1, done: true })
+  await new Promise<void>(r => setImmediate(r))
+  assert.equal(oldHolder.children[0]!.src, '')
+  assert.equal(h.player.sentences[0].text, '新文档。')
+})
+
+test('multi-chunk images use a blob URL and release it on document change', async () => {
+  const h = await editorHarness(undefined, async input => input.offset === 0
+    ? { base64: 'YQ==', mime: 'image/png', totalBytes: 2, nextOffset: 1, done: false }
+    : { base64: 'Yg==', mime: 'image/png', totalBytes: 2, nextOffset: 2, done: true })
+  h.getDocumentChange()!({ content: { kind: 'text', text: '![logo](image.png)' } })
+  await new Promise<void>(r => setImmediate(r))
+  assert.equal(h.get('or-article').children[0]!.children[0]!.children[0]!.src, 'blob:test')
+  h.getDocumentChange()!({ content: { kind: 'text', text: '新文档。' } })
+  assert.deepEqual(h.revoked, ['blob:test'])
+})
+
+test('tables support escaped pipes, inline code, empty cells and no body', async () => {
+  const h = await editorHarness()
+  h.getDocumentChange()!({ content: { kind: 'text', text: '| a \\| b | `x|y` |\n| :-- | --: |\n\n正常段落。' } })
+  const table = h.get('or-article').children[0]!.children[0]!
+  assert.equal(table.children.length, 1)
+  const cells = table.children[0]!.children[0]!.children
+  assert.equal(cells.length, 2)
+  assert.equal(cells[0]!.style.textAlign, 'left')
+  assert.equal(cells[1]!.style.textAlign, 'right')
+  assert.deepEqual(Array.from(h.player.sentences, (s: {text:string}) => s.text), ['a | b', 'x|y', '正常段落。'])
+})
+
+test('table selection reads from its cell and selection playback uses the selected text', async () => {
+  const h = await editorHarness()
+  h.getDocumentChange()!({ content: { kind: 'text', text: '| 左 | 右 |\n| --- | --- |\n| 第一格。 | 第二格。 |' } })
+  const table = h.get('or-article').children[0]!.children[0]!
+  const secondCell = table.children[1]!.children[0]!.children[1]!
+  const sentence = secondCell.children[0]!
+  h.selection.getRangeAt = () => ({ commonAncestorContainer: table, startContainer: sentence, getBoundingClientRect: () => ({ width: 80, height: 15, left: 100, top: 100, bottom: 115 }) })
+  h.get('or-article').dispatch('mouseup')
+  h.calls.length = 0
+  h.get('or-read-from-here').dispatch('click')
+  assert.deepEqual(h.calls.map(call => [call.action, call.index]), [['jump', 3]])
+  h.player.callbacks.onSentenceStart(3)
+  assert.equal(sentence.classes.has('or-sentence-active'), true)
+  h.get('or-article').dispatch('mouseup')
+  h.calls.length = 0
+  h.get('or-speak-selection').dispatch('click')
+  assert.equal(h.calls[0]!.texts?.[0], '选中文字。')
+  assert.equal(h.calls[1]!.action, 'play')
 })
 
 test('paragraph buttons do not react to article clicks and Space on a button does not toggle globally', async () => {
@@ -279,4 +392,89 @@ test('sentence start highlights the entire current sentence and clears the previ
   h.player.callbacks.onSentenceStart(2)
   assert.equal(spans[0]!.classes.has('or-sentence-active'), false)
   assert.equal(spans[1]!.classes.has('or-sentence-active'), true)
+})
+
+test('comparison text, inline code, short tables and angle image paths remain intact', async () => {
+  const requests: string[] = []
+  const h = await editorHarness(undefined, async input => { requests.push(input.src); throw new Error('missing') })
+  h.getDocumentChange()!({ content: { kind: 'text', text: 'if a<b and c>d then e<f\n\na < b > c\n\n`<div>`\n\n| A | B |\n| - | - |\n\n![a](<my file.png>)\n\n![x](data:image/svg+xml;base64,PHN2Zy8+)' } })
+  await new Promise<void>(resolve => setImmediate(resolve))
+  const spoken = Array.from(h.player.sentences, (sentence: { text: string }) => sentence.text).join(' ')
+  assert.match(spoken, /if a<b and c>d then e<f/)
+  assert.match(spoken, /a < b > c/)
+  assert.match(spoken, /<div>/)
+  assert.ok(h.get('or-article').children.some(node => node.className === 'or-md-table-wrap'))
+  assert.deepEqual(requests, ['my file.png'])
+})
+
+test('unclosed centered paragraph resets on a blank line', async () => {
+  const h = await editorHarness()
+  h.getDocumentChange()!({ content: { kind: 'text', text: '<p align="center">Centered\n\nNormal' } })
+  assert.equal(h.get('or-article').children[0]!.style.textAlign, 'center')
+  assert.notEqual(h.get('or-article').children[1]!.style.textAlign, 'center')
+})
+
+test('unclosed centered paragraph resets at block boundaries', async () => {
+  const h = await editorHarness()
+  h.getDocumentChange()!({ content: { kind: 'text', text: '<p align="center">Centered\n---\nNormal' } })
+  assert.equal(h.get('or-article').children[0]!.style.textAlign, 'center')
+  assert.notEqual(h.get('or-article').children[1]!.style.textAlign, 'center')
+})
+
+test('image requests use a bounded concurrency pool', async () => {
+  let active = 0, maxActive = 0, completed = 0
+  const pending: Array<() => void> = []
+  const h = await editorHarness(undefined, async () => {
+    active++; maxActive = Math.max(maxActive, active)
+    await new Promise<void>(resolve => pending.push(resolve))
+    active--; completed++
+    return { base64: 'YQ==', mime: 'image/png', totalBytes: 1, nextOffset: 1, done: true }
+  })
+  h.getDocumentChange()!({ content: { kind: 'text', text: Array.from({ length: 12 }, (_, i) => `![${i}](${i}.png)`).join(' ') } })
+  assert.equal(active, 5)
+  while (completed < 12) {
+    const next = pending.shift()
+    assert.ok(next)
+    next()
+    await new Promise<void>(resolve => setImmediate(resolve))
+  }
+  assert.equal(maxActive, 5)
+})
+
+test('Markdown reading width defaults to medium, switches presets without rebuilding playback, and persists via storage', async () => {
+  const h = await editorHarness()
+  assert.equal(h.get('or-width').value, 'medium')
+  assert.equal(h.get('or-article').dataset.width, 'medium')
+  assert.equal(h.get('or-article').style.maxWidth, '96ch')
+  h.player.status = 'playing'
+  h.player.index = 1
+  const originalSentences = h.player.sentences
+  h.calls.length = 0
+
+  for (const [preset, expected] of [['compact', '72ch'], ['wide', '120ch'], ['full', '100%'], ['medium', '96ch']] as const) {
+    h.get('or-width').value = preset
+    h.get('or-width').dispatch('change')
+    assert.equal(h.get('or-article').dataset.width, preset)
+    assert.equal(h.get('or-article').style.maxWidth, expected)
+    assert.equal(h.storageData.get('md:readingWidth'), preset)
+  }
+  assert.equal(h.player.sentences, originalSentences)
+  assert.equal(h.player.status, 'playing')
+  assert.equal(h.calls.some(call => call.action === 'load'), false)
+
+  h.storageData.set('md:readingWidth', 'full')
+  h.emitStorageChange('md:readingWidth')
+  await new Promise<void>(resolve => setImmediate(resolve))
+  assert.equal(h.get('or-width').value, 'full')
+  assert.equal(h.get('or-article').style.maxWidth, '100%')
+})
+
+test('Markdown reading width restores saved preset and falls back to medium for invalid values', async () => {
+  const restored = await editorHarness(undefined, undefined, { 'md:readingWidth': 'wide' })
+  assert.equal(restored.get('or-width').value, 'wide')
+  assert.equal(restored.get('or-article').style.maxWidth, '120ch')
+
+  const invalid = await editorHarness(undefined, undefined, { 'md:readingWidth': 'huge' })
+  assert.equal(invalid.get('or-width').value, 'medium')
+  assert.equal(invalid.get('or-article').style.maxWidth, '96ch')
 })

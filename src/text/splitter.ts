@@ -165,14 +165,56 @@ export function cleanMarkdownForSpeech(
     }
   )
 
+  // Inline code is protected so its content is never treated as emphasis.
+  const inlineCode: string[] = []
+  text = text.replace(/`([^`\n]+)`/g, (_match: string, code: string): string => {
+    inlineCode.push(code)
+    return `${INLINE_TOKEN}C${inlineCode.length - 1}${INLINE_TOKEN}`
+  })
+
+  text = text.replace(/<!--[\s\S]*?-->/g, '')
+  text = text.replace(/^\s*\[[^\]]+\]:\s*\S+[^\n]*$/gm, '')
+  text = text.replace(/<\/?[a-zA-Z][a-zA-Z0-9-]*(?:[ \t]+[a-zA-Z_:][\w:.-]*[ \t]*=[ \t]*(?:"[^"<>\n]*"|'[^'<>\n]*'|[^\s<>`=]+))*[ \t]*\/?>/g, '')
+
   const lines = text.split('\n')
   const cleanedLines: string[] = []
-  for (const line of lines) {
+  let inTable = false
+  const isSeparator = (line: string): boolean => {
+    const cells = line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|')
+    return line.includes('|') && cells.every(cell => /^\s*:?-+:?\s*$/.test(cell))
+  }
+  const cellCount = (line: string): number => {
+    let value = line.trim().replace(/^\|/, '')
+    if (value.endsWith('|') && !value.endsWith('\\|')) value = value.slice(0, -1)
+    let count = 1, ticks = 0
+    for (let i = 0; i < value.length; i++) {
+      if (value[i] === '\\' && value[i + 1] === '|') { i++; continue }
+      if (value[i] === '`') { let end = i + 1; while (value[end] === '`') end++; const length = end - i; if (!ticks) ticks = length; else if (ticks === length) ticks = 0; i = end - 1; continue }
+      if (value[i] === '|' && !ticks) count++
+    }
+    return count
+  }
+  const speechTableLine = (line: string): string => {
+    let output = '', code = 0
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i]!
+      if (char === '\\' && line[i + 1] === '|') { output += '|'; i++; continue }
+      if (char === '`') { let end = i + 1; while (line[end] === '`') end++; const length = end - i; if (!code) code = length; else if (code === length) code = 0; output += line.slice(i, end); i = end - 1; continue }
+      output += char === '|' && !code ? ' ' : char
+    }
+    return output.trim()
+  }
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const line = lines[lineIndex]!
+    if (isSeparator(line) && lineIndex > 0 && lines[lineIndex - 1]!.includes('|') && cellCount(line) === cellCount(lines[lineIndex - 1]!)) { inTable = true; cleanedLines.push(''); continue }
+    const next = lines[lineIndex + 1] ?? ''
+    const header = line.includes('|') && isSeparator(next) && cellCount(line) === cellCount(next)
+    if (inTable && !line.includes('|')) inTable = false
     if (isHorizontalRuleLine(line)) {
       cleanedLines.push('')
       continue
     }
-    let current = line
+    let current = header || inTable ? speechTableLine(line) : line
     // Blockquotes: remove the leading ">" markers.
     while (/^ {0,3}>[ \t]?/.test(current)) {
       current = current.replace(/^ {0,3}>[ \t]?/, '')
@@ -192,13 +234,6 @@ export function cleanMarkdownForSpeech(
   text = text.replace(/!\[[^\]]*\]\[[^\]]*\]/g, '')
   text = text.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
   text = text.replace(/\[([^\]]+)\]\[[^\]]*\]/g, '$1')
-
-  // Inline code is protected so its content is never treated as emphasis.
-  const inlineCode: string[] = []
-  text = text.replace(/`([^`\n]+)`/g, (_match: string, code: string): string => {
-    inlineCode.push(code)
-    return `${INLINE_TOKEN}C${inlineCode.length - 1}${INLINE_TOKEN}`
-  })
 
   text = text.replace(/\*\*\*(?=\S)([^*\n]*?\S)\*\*\*/g, '$1')
   text = text.replace(/___(?=\S)([^_\n]*?\S)___/g, '$1')

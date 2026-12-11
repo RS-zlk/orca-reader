@@ -168,3 +168,25 @@ test('preserves paragraph breaks while merging line wraps', () => {
   assert.equal(mergeChineseLineWraps('第一段\n\n第二段'), '第一段\n\n第二段')
   assert.equal(mergeChineseLineWraps('第一段\n\n\n第二段'), '第一段\n\n第二段')
 })
+test('cleans table separators, references and HTML wrappers for speech', () => {
+  const cleaned = cleanMarkdownForSpeech('| A | B |\n| --- | :---: |\n| x | y |\n\n[id]: image.png "title"\n<!-- hide -->\n<p>Visible</p>')
+  assert.doesNotMatch(cleaned, /---|\[id\]|hide|<p>/)
+  assert.match(cleaned, /A B/)
+  assert.match(cleaned, /x y/)
+  assert.match(cleaned, /Visible/)
+})
+
+test('preserves comparisons and inline code while removing actual tags', () => {
+  const result = cleanMarkdownForSpeech('if a<b and c>d then e<f\n\na < b > c\n\n`<div>`')
+  assert.match(result, /if a<b and c>d then e<f/)
+  assert.match(result, /a < b > c/)
+  assert.match(result, /<div>/)
+})
+
+test('single-dash table separators and standalone horizontal rules are not spoken', () => {
+  const result = cleanMarkdownForSpeech('| A | B |\n| - | - |\n| C | D |\n\n---\n\n***\n\n___\n\nend')
+  assert.doesNotMatch(result, /\| - \||---|\*\*\*|___/)
+  assert.match(result, /A B/)
+  assert.match(result, /C D/)
+  assert.match(result, /end/)
+})

@@ -134,6 +134,10 @@ declare module 'orca' {
       input: { fullPath: string; offset: number; length?: number }
       output: { base64: string; totalBytes: number; nextOffset: number; done: boolean }
     }
+    'markdown.readImageChunk': {
+      input: { src: string; docKey?: string; offset?: number; length?: number }
+      output: { base64: string; mime: string; totalBytes: number; nextOffset: number; done: boolean }
+    }
   }
 
   interface PluginPanelEvents {

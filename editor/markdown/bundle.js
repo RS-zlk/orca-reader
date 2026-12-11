@@ -394,6 +394,11 @@ var messages = {
     jump: "\u70B9\u51FB\u8DF3\u8F6C",
     codeOmitted: "\uFF08\u6B64\u5904\u7701\u7565\u4E00\u6BB5\u4EE3\u7801\uFF09",
     codeOmittedLang: "\uFF08\u6B64\u5904\u7701\u7565\u4E00\u6BB5 {language} \u4EE3\u7801\uFF09",
+    readingWidth: "\u9605\u8BFB\u5BBD\u5EA6",
+    widthCompact: "\u7D27\u51D1 (72ch)",
+    widthMedium: "\u9002\u4E2D (96ch)",
+    widthWide: "\u5BBD\u5C4F (120ch)",
+    widthFull: "\u6EE1\u5BBD (100%)",
     language: "\u8BED\u8A00",
     languageAuto: "\u8DDF\u968F\u7CFB\u7EDF",
     chinese: "\u7B80\u4F53\u4E2D\u6587",
@@ -457,6 +462,11 @@ var messages = {
     jump: "Jump to section",
     codeOmitted: "(Code block omitted)",
     codeOmittedLang: "({language} code block omitted)",
+    readingWidth: "Reading width",
+    widthCompact: "Compact (72ch)",
+    widthMedium: "Medium (96ch)",
+    widthWide: "Wide (120ch)",
+    widthFull: "Full width (100%)",
     language: "Language",
     languageAuto: "System Default",
     chinese: "\u7B80\u4F53\u4E2D\u6587",
@@ -685,14 +695,81 @@ function cleanMarkdownForSpeech(markdown, options = {}) {
       return codeBlockPlaceholder(langRaw, options.locale);
     }
   );
+  const inlineCode = [];
+  text = text.replace(/`([^`\n]+)`/g, (_match, code) => {
+    inlineCode.push(code);
+    return `${INLINE_TOKEN}C${inlineCode.length - 1}${INLINE_TOKEN}`;
+  });
+  text = text.replace(/<!--[\s\S]*?-->/g, "");
+  text = text.replace(/^\s*\[[^\]]+\]:\s*\S+[^\n]*$/gm, "");
+  text = text.replace(/<\/?[a-zA-Z][a-zA-Z0-9-]*(?:[ \t]+[a-zA-Z_:][\w:.-]*[ \t]*=[ \t]*(?:"[^"<>\n]*"|'[^'<>\n]*'|[^\s<>`=]+))*[ \t]*\/?>/g, "");
   const lines = text.split("\n");
   const cleanedLines = [];
-  for (const line of lines) {
+  let inTable = false;
+  const isSeparator = (line) => {
+    const cells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
+    return line.includes("|") && cells.every((cell) => /^\s*:?-+:?\s*$/.test(cell));
+  };
+  const cellCount = (line) => {
+    let value = line.trim().replace(/^\|/, "");
+    if (value.endsWith("|") && !value.endsWith("\\|")) value = value.slice(0, -1);
+    let count = 1, ticks = 0;
+    for (let i = 0; i < value.length; i++) {
+      if (value[i] === "\\" && value[i + 1] === "|") {
+        i++;
+        continue;
+      }
+      if (value[i] === "`") {
+        let end = i + 1;
+        while (value[end] === "`") end++;
+        const length = end - i;
+        if (!ticks) ticks = length;
+        else if (ticks === length) ticks = 0;
+        i = end - 1;
+        continue;
+      }
+      if (value[i] === "|" && !ticks) count++;
+    }
+    return count;
+  };
+  const speechTableLine = (line) => {
+    let output = "", code = 0;
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i];
+      if (char === "\\" && line[i + 1] === "|") {
+        output += "|";
+        i++;
+        continue;
+      }
+      if (char === "`") {
+        let end = i + 1;
+        while (line[end] === "`") end++;
+        const length = end - i;
+        if (!code) code = length;
+        else if (code === length) code = 0;
+        output += line.slice(i, end);
+        i = end - 1;
+        continue;
+      }
+      output += char === "|" && !code ? " " : char;
+    }
+    return output.trim();
+  };
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const line = lines[lineIndex];
+    if (isSeparator(line) && lineIndex > 0 && lines[lineIndex - 1].includes("|") && cellCount(line) === cellCount(lines[lineIndex - 1])) {
+      inTable = true;
+      cleanedLines.push("");
+      continue;
+    }
+    const next = lines[lineIndex + 1] ?? "";
+    const header = line.includes("|") && isSeparator(next) && cellCount(line) === cellCount(next);
+    if (inTable && !line.includes("|")) inTable = false;
     if (isHorizontalRuleLine(line)) {
       cleanedLines.push("");
       continue;
     }
-    let current = line;
+    let current = header || inTable ? speechTableLine(line) : line;
     while (/^ {0,3}>[ \t]?/.test(current)) {
       current = current.replace(/^ {0,3}>[ \t]?/, "");
     }
@@ -705,11 +782,6 @@ function cleanMarkdownForSpeech(markdown, options = {}) {
   text = text.replace(/!\[[^\]]*\]\[[^\]]*\]/g, "");
   text = text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
   text = text.replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1");
-  const inlineCode = [];
-  text = text.replace(/`([^`\n]+)`/g, (_match, code) => {
-    inlineCode.push(code);
-    return `${INLINE_TOKEN}C${inlineCode.length - 1}${INLINE_TOKEN}`;
-  });
   text = text.replace(/\*\*\*(?=\S)([^*\n]*?\S)\*\*\*/g, "$1");
   text = text.replace(/___(?=\S)([^_\n]*?\S)___/g, "$1");
   text = text.replace(/\*\*(?=\S)([^*\n]*?\S)\*\*/g, "$1");
@@ -1306,6 +1378,7 @@ var nextBtn = requireElement("or-next");
 var stopBtn = requireElement("or-stop");
 var speedSelect = requireElement("or-speed");
 var providerSelect = requireElement("or-provider");
+var widthSelect = requireElement("or-width");
 var skipCodeToggle = requireElement("or-skip-code");
 var autoScrollToggle = requireElement("or-auto-scroll");
 var tocSidebar = requireElement("or-toc-sidebar");
@@ -1315,13 +1388,48 @@ var article = requireElement("or-article");
 var selectionPopover = requireElement("or-selection-popover");
 var speakSelectionBtn = requireElement("or-speak-selection");
 var readFromHereBtn = requireElement("or-read-from-here");
+function tableCells(line) {
+  let value = line.trim();
+  if (!value.includes("|")) return null;
+  if (value.startsWith("|")) value = value.slice(1);
+  if (value.endsWith("|") && !value.endsWith("\\|")) value = value.slice(0, -1);
+  const cells = [];
+  let current = "";
+  let code = 0;
+  for (let i = 0; i < value.length; i++) {
+    const char = value[i];
+    if (char === "\\" && value[i + 1] === "|") {
+      current += "\\|";
+      i++;
+      continue;
+    }
+    if (char === "`") {
+      let end = i + 1;
+      while (value[end] === "`") end++;
+      const length = end - i;
+      if (!code) code = length;
+      else if (code === length) code = 0;
+      current += value.slice(i, end);
+      i = end - 1;
+      continue;
+    }
+    if (char === "|" && !code) {
+      cells.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += char;
+  }
+  cells.push(current.trim());
+  return cells;
+}
 function stripFrontmatter2(text) {
   if (!/^---[ \t]*\n/.test(text)) return text;
   const match = /^---[ \t]*\n[\s\S]*?\n(?:---|\.\.\.)[ \t]*(?:\n|$)/.exec(text);
   return match ? text.slice(match[0].length) : text;
 }
 function plainHeading(text) {
-  return text.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*_~`]/g, "").trim();
+  return text.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/!\[[^\]]*\]\[[^\]]*\]/g, "").replace(/`[^`\n]*`|<\/?(?:p|a|span|strong|em|b|i|br)(?:[ \t]+[a-zA-Z_:][\w:.-]*[ \t]*=[ \t]*(?:"[^"<>\n]*"|'[^'<>\n]*'|[^\s<>`=]+))*[ \t]*\/?>/gi, (match) => match.startsWith("`") ? match : "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*_~`]/g, "").trim();
 }
 function parseMarkdown(input) {
   const normalized = input.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
@@ -1337,9 +1445,11 @@ function parseMarkdown(input) {
   let fenceLength = 0;
   let codeLang = "";
   let codeLines = [];
+  let inComment = false;
+  let centered = false;
   const flushParagraph = () => {
     if (paragraph.length === 0) return;
-    blocks.push({ type: "paragraph", text: paragraph.join("\n"), heading });
+    blocks.push({ type: "paragraph", text: paragraph.join("\n"), heading, centered });
     paragraph = [];
   };
   const flushQuote = () => {
@@ -1367,7 +1477,12 @@ function parseMarkdown(input) {
     codeLines = [];
     codeLang = "";
   };
-  for (const line of lines) {
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    let line = lines[lineIndex];
+    if (centered && /^(?: {0,3}(?:#{1,6}\s|>|[-*+]\s|\d+[.)]\s|`{3,}|~{3,}|(?:-{3,}|\*{3,}|_{3,})\s*$)|\s*\||\s*<h[1-6]\b)/i.test(line)) {
+      flushAll();
+      centered = false;
+    }
     const fence = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\n]*)$/.exec(line);
     if (inFence) {
       const fenceRun = fence?.[1];
@@ -1387,8 +1502,56 @@ function parseMarkdown(input) {
       codeLang = fence[2] ?? "";
       continue;
     }
+    if (inComment) {
+      const end = line.indexOf("-->");
+      if (end < 0) continue;
+      line = line.slice(end + 3);
+      inComment = false;
+    }
+    line = line.replace(/<!--[\s\S]*?-->/g, "");
+    const commentStart = line.indexOf("<!--");
+    if (commentStart >= 0) {
+      line = line.slice(0, commentStart);
+      inComment = true;
+    }
+    if (/^\s*\[[^\]]+\]:\s*\S+/.test(line)) continue;
+    const htmlHeading = /^\s*<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>\s*$/i.exec(line);
+    if (htmlHeading) {
+      flushAll();
+      const raw = htmlHeading[2];
+      heading = plainHeading(raw);
+      blocks.push({ type: "heading", level: Number(htmlHeading[1]), text: raw, heading, centered: /\balign\s*=\s*["']?center/i.test(line) });
+      continue;
+    }
+    const originalBlank = !line.trim();
+    const opensCenteredParagraph = /<p\b[^>]*\balign\s*=\s*["']?center/i.test(line);
+    if (opensCenteredParagraph) {
+      flushAll();
+      centered = true;
+    }
+    const closesCenteredParagraph = /<\/p\s*>/i.test(line) && centered;
+    line = line.replace(/`[^`\n]*`|<\/?(?:p|a|span|strong|em|b|i)(?:[ \t]+[a-zA-Z_:][\w:.-]*[ \t]*=[ \t]*(?:"[^"<>\n]*"|'[^'<>\n]*'|[^\s<>`=]+))*[ \t]*\/?>/gi, (match) => match.startsWith("`") ? match : "");
     if (!line.trim()) {
       flushAll();
+      if (originalBlank || closesCenteredParagraph) centered = false;
+      continue;
+    }
+    const header = tableCells(line);
+    const separator = tableCells(lines[lineIndex + 1] ?? "");
+    if (!/^[ \t]*(?:>|[-*+]\s|\d+[.)]\s)/.test(line) && header && separator && header.length === separator.length && separator.every((cell) => /^:?-+:?$/.test(cell))) {
+      flushAll();
+      const alignments = separator.map((cell) => cell.startsWith(":") && cell.endsWith(":") ? "center" : cell.endsWith(":") ? "right" : "left");
+      const rows = [header];
+      lineIndex++;
+      while (lineIndex + 1 < lines.length) {
+        const next = lines[lineIndex + 1];
+        if (/^[ \t]*(?:>|[-*+]\s|\d+[.)]\s)/.test(next)) break;
+        const row = tableCells(next);
+        if (!row) break;
+        rows.push(header.map((_, i) => row[i] ?? ""));
+        lineIndex++;
+      }
+      blocks.push({ type: "table", rows, alignments, heading });
       continue;
     }
     const headingMatch = /^ {0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/.exec(line);
@@ -1424,6 +1587,10 @@ function parseMarkdown(input) {
     flushQuote();
     flushList();
     paragraph.push(line.trim());
+    if (closesCenteredParagraph) {
+      flushParagraph();
+      centered = false;
+    }
   }
   if (inFence) pushCode();
   flushAll();
@@ -1438,6 +1605,21 @@ var tocEntries = [];
 var activeIndex = -1;
 var lastText = null;
 var lastDocKey = "";
+var renderGeneration = 0;
+var imageUrls = [];
+var activeImageLoads = 0;
+var imageQueue = [];
+async function withImageSlot(work) {
+  if (activeImageLoads >= 5) await new Promise((resolve) => imageQueue.push(resolve));
+  activeImageLoads++;
+  try {
+    await work();
+  } finally {
+    activeImageLoads--;
+    imageQueue.shift()?.();
+  }
+}
+var imageReferences = /* @__PURE__ */ new Map();
 var locale = resolveLocale("auto", orca.locale);
 var sourceTitle = t(locale, "markdownTitle");
 var defaultSourceTitle = true;
@@ -1500,7 +1682,7 @@ function registerSentence(span, text, meta) {
   sentences.push({ id: index, text, meta });
   sentenceElements.push(span);
 }
-function appendSentences(container, text, blockIndex, heading, stripMarkdown = true) {
+function appendTextSentences(container, text, blockIndex, heading, stripMarkdown = true) {
   const chunks = splitIntoSentences(text, { stripMarkdown, skipCodeBlocks: true, locale });
   let previous = "";
   for (const chunk of chunks) {
@@ -1512,6 +1694,107 @@ function appendSentences(container, text, blockIndex, heading, stripMarkdown = t
     container.appendChild(span);
     previous = chunk.text;
   }
+}
+function revokeImages() {
+  renderGeneration++;
+  for (const url of imageUrls) URL.revokeObjectURL(url);
+  imageUrls = [];
+}
+function imageAttribute(tag, name) {
+  const match = new RegExp("(?:^|\\s)" + name + `\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(tag);
+  const value = match?.[1] ?? match?.[2] ?? match?.[3] ?? "";
+  return match?.[3] && /\/>$/.test(tag) && value.endsWith("/") ? value.slice(0, -1) : value;
+}
+function appendImage(container, src, alt, title, width, height) {
+  const holder = document.createElement("span");
+  holder.className = "or-md-image";
+  const fallback = () => {
+    if (generation !== renderGeneration) return;
+    const element = document.createElement("span");
+    element.className = "or-md-img-fallback";
+    element.textContent = alt || src.split("/").pop() || "Image";
+    holder.replaceChildren(element);
+  };
+  const image = document.createElement("img");
+  image.alt = alt;
+  image.hidden = true;
+  if (title) image.title = title;
+  if (/^\d{1,4}$/.test(width)) image.width = Number(width);
+  if (/^\d{1,4}$/.test(height)) image.height = Number(height);
+  image.onerror = fallback;
+  const showImage = (resolvedSrc) => {
+    image.src = resolvedSrc;
+    image.hidden = false;
+  };
+  holder.appendChild(image);
+  container.appendChild(holder);
+  const generation = renderGeneration;
+  if (/^data:image\/(?:png|jpe?g|gif|webp|bmp|avif);base64,[a-z0-9+/=]+$/i.test(src)) {
+    showImage(src);
+    return;
+  }
+  if (/^(?:data:|blob:|file:|javascript:|\/\/)/i.test(src)) {
+    fallback();
+    return;
+  }
+  void withImageSlot(async () => {
+    if (generation !== renderGeneration) return;
+    const chunks = [];
+    let offset = 0;
+    for (; ; ) {
+      const part = await orca.plugin.request("markdown.readImageChunk", { src, docKey: lastDocKey, offset });
+      if (generation !== renderGeneration) return;
+      if (part.nextOffset < offset || !part.done && part.nextOffset === offset || part.totalBytes > 16 * 1024 * 1024) throw new Error("Invalid image chunk");
+      if (offset === 0 && part.done) {
+        showImage(`data:${part.mime};base64,${part.base64}`);
+        return;
+      }
+      const binary = atob(part.base64);
+      chunks.push(Uint8Array.from(binary, (char) => char.charCodeAt(0)));
+      offset = part.nextOffset;
+      if (part.done) {
+        const blob = new Blob(chunks, { type: part.mime });
+        if (typeof URL.createObjectURL === "function") {
+          const url = URL.createObjectURL(blob);
+          imageUrls.push(url);
+          showImage(url);
+        } else {
+          let data = "";
+          for (const chunk of chunks) for (const byte of chunk) data += String.fromCharCode(byte);
+          showImage(`data:${part.mime};base64,${btoa(data)}`);
+        }
+        return;
+      }
+    }
+  }).catch(fallback);
+}
+function appendSentences(container, text, blockIndex, heading, stripMarkdown = true) {
+  if (!stripMarkdown) {
+    appendTextSentences(container, text, blockIndex, heading, false);
+    return;
+  }
+  const pattern = /!\[([^\]]*)\]\((<[^>\n]+>|\S+?)(?:\s+["']([^"']*)["'])?\)|!\[([^\]]*)\]\[([^\]]*)\]|<img\b[^>]*>/gi;
+  let position = 0;
+  for (const match of text.matchAll(pattern)) {
+    appendTextSentences(container, text.slice(position, match.index).replace(/`[^`\n]*`|<\/?(?:p|a|span|strong|em|b|i|br)(?:[ \t]+[a-zA-Z_:][\w:.-]*[ \t]*=[ \t]*(?:"[^"<>\n]*"|'[^'<>\n]*'|[^\s<>`=]+))*[ \t]*\/?>/gi, (match2) => match2.startsWith("`") ? match2 : ""), blockIndex, heading);
+    let src = (match[2] ?? "").replace(/^<([^>]+)>$/, "$1"), alt = match[1] ?? "", title = match[3] ?? "", width = "", height = "";
+    if (match[4] !== void 0) {
+      alt = match[4];
+      const ref = imageReferences.get((match[5] || alt).trim().toLowerCase());
+      src = ref?.src ?? "";
+      title = ref?.title ?? "";
+    }
+    if (match[0].startsWith("<")) {
+      src = imageAttribute(match[0], "src");
+      alt = imageAttribute(match[0], "alt");
+      title = imageAttribute(match[0], "title");
+      width = imageAttribute(match[0], "width");
+      height = imageAttribute(match[0], "height");
+    }
+    appendImage(container, src, alt, title, width, height);
+    position = match.index + match[0].length;
+  }
+  appendTextSentences(container, text.slice(position).replace(/`[^`\n]*`|<\/?(?:p|a|span|strong|em|b|i|br)(?:[ \t]+[a-zA-Z_:][\w:.-]*[ \t]*=[ \t]*(?:"[^"<>\n]*"|'[^'<>\n]*'|[^\s<>`=]+))*[ \t]*\/?>/gi, (match) => match.startsWith("`") ? match : ""), blockIndex, heading);
 }
 function appendCodePlaceholder(container, text, blockIndex, heading, language) {
   const span = document.createElement("span");
@@ -1545,6 +1828,33 @@ function addTocEntry(blockIndex, label, targetId) {
   tocEntries.push({ blockIndex, link });
 }
 function renderDocument(rawText) {
+  revokeImages();
+  imageReferences = /* @__PURE__ */ new Map();
+  let referenceFence = "";
+  let referenceComment = false;
+  for (const line of rawText.split(/\r?\n/)) {
+    const fence = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (fence) {
+      if (!referenceFence) referenceFence = fence[1][0];
+      else if (referenceFence === fence[1][0]) referenceFence = "";
+      continue;
+    }
+    if (referenceFence) continue;
+    let current = line;
+    if (referenceComment) {
+      const end = current.indexOf("-->");
+      if (end < 0) continue;
+      current = current.slice(end + 3);
+      referenceComment = false;
+    }
+    current = current.replace(/<!--[\s\S]*?-->/g, "");
+    if (current.includes("<!--")) {
+      current = current.slice(0, current.indexOf("<!--"));
+      referenceComment = true;
+    }
+    const match = /^\s*\[([^\]]+)\]:\s*(\S+)(?:\s+["']([^"']*)["'])?\s*$/.exec(current);
+    if (match && !imageReferences.has(match[1].trim().toLowerCase())) imageReferences.set(match[1].trim().toLowerCase(), { src: match[2], title: match[3] });
+  }
   lastText = rawText;
   const blocks = parseMarkdown(rawText);
   const firstHeading = blocks.find((block) => block.type === "heading");
@@ -1591,9 +1901,34 @@ function renderDocument(rawText) {
     });
   };
   blocks.forEach((block, blockIndex) => {
+    if (block.type === "table") {
+      const wrapper = document.createElement("div");
+      wrapper.className = "or-md-table-wrap";
+      const table = document.createElement("table");
+      const start2 = sentences.length;
+      const head = document.createElement("thead");
+      const body = document.createElement("tbody");
+      block.rows.forEach((row, rowIndex) => {
+        const tr = document.createElement("tr");
+        row.forEach((value, index) => {
+          const cell = document.createElement(rowIndex === 0 ? "th" : "td");
+          cell.style.textAlign = block.alignments[index] ?? "left";
+          appendSentences(cell, value.replace(/\\\|/g, "|"), blockIndex, block.heading);
+          tr.appendChild(cell);
+        });
+        (rowIndex === 0 ? head : body).appendChild(tr);
+      });
+      table.appendChild(head);
+      if (block.rows.length > 1) table.appendChild(body);
+      wrapper.appendChild(table);
+      addButton(wrapper, start2);
+      article.appendChild(wrapper);
+      return;
+    }
     if (block.type === "heading") {
       const start2 = sentences.length;
       const headingEl = document.createElement(`h${block.level}`);
+      if (block.centered) headingEl.style.textAlign = "center";
       headingEl.id = `or-block-${blockIndex}`;
       appendSentences(headingEl, block.text, blockIndex, block.heading);
       addButton(headingEl, start2);
@@ -1643,6 +1978,8 @@ function renderDocument(rawText) {
       return;
     }
     const element = document.createElement(block.type === "quote" ? "blockquote" : "p");
+    if (block.centered) element.style.textAlign = "center";
+    if (block.type === "paragraph" && (block.text.match(/!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])|<img\b[^>]*>/gi)?.length ?? 0) > 1) element.classList.add("or-md-img-row");
     const start = sentences.length;
     appendSentences(element, block.text, blockIndex, block.heading);
     addButton(element, start);
@@ -1896,6 +2233,41 @@ providerSelect.addEventListener("change", () => {
   void orca.plugin.request("settings.update", { patch: { provider } }).catch(() => {
   });
 });
+widthSelect.addEventListener("change", () => {
+  widthSeq++;
+  const preset = parseReadingWidth(widthSelect.value);
+  applyReadingWidth(preset);
+  if (typeof orca.storage?.set === "function") {
+    void orca.storage.set(READING_WIDTH_KEY, preset).catch(() => {
+    });
+  }
+});
+var READING_WIDTH_KEY = "md:readingWidth";
+var READING_WIDTH_VALUES = {
+  compact: "72ch",
+  medium: "96ch",
+  wide: "120ch",
+  full: "100%"
+};
+var widthSeq = 0;
+function parseReadingWidth(value) {
+  return value === "compact" || value === "medium" || value === "wide" || value === "full" ? value : "medium";
+}
+function applyReadingWidth(preset) {
+  article.dataset.width = preset;
+  article.style.maxWidth = READING_WIDTH_VALUES[preset];
+  widthSelect.value = preset;
+}
+async function loadReadingWidth() {
+  if (typeof orca.storage?.get !== "function") return;
+  const seq = ++widthSeq;
+  try {
+    const saved = await orca.storage.get(READING_WIDTH_KEY);
+    if (seq !== widthSeq) return;
+    if (saved !== null && saved !== void 0) applyReadingWidth(parseReadingWidth(saved));
+  } catch {
+  }
+}
 skipCodeToggle.addEventListener("change", () => {
   const skipCodeBlocks = skipCodeToggle.checked;
   currentSettings = { ...currentSettings, skipCodeBlocks };
@@ -1971,6 +2343,7 @@ readFromHereBtn.addEventListener("click", () => {
   }
 });
 window.addEventListener("beforeunload", () => {
+  revokeImages();
   if (selectionRaf !== null) {
     window.cancelAnimationFrame(selectionRaf);
     selectionRaf = null;
@@ -1981,6 +2354,15 @@ window.addEventListener("beforeunload", () => {
   player.dispose();
 });
 async function init() {
+  applyReadingWidth("medium");
+  void loadReadingWidth();
+  if (typeof orca.storage?.onDidChange === "function") {
+    disposables.push(
+      orca.storage.onDidChange(({ key }) => {
+        if (key === READING_WIDTH_KEY) void loadReadingWidth();
+      })
+    );
+  }
   void orca.plugin.request("locale.report", { locale: orca.locale || (typeof navigator !== "undefined" ? navigator.language : "") }).catch(() => {
   });
   disposables.push(orca.on("theme", ({ colorScheme }) => applyTheme(colorScheme)));

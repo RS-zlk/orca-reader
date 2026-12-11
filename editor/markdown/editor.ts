@@ -44,6 +44,7 @@ const nextBtn = requireElement<HTMLButtonElement>('or-next')
 const stopBtn = requireElement<HTMLButtonElement>('or-stop')
 const speedSelect = requireElement<HTMLSelectElement>('or-speed')
 const providerSelect = requireElement<HTMLSelectElement>('or-provider')
+const widthSelect = requireElement<HTMLSelectElement>('or-width')
 const skipCodeToggle = requireElement<HTMLInputElement>('or-skip-code')
 const autoScrollToggle = requireElement<HTMLInputElement>('or-auto-scroll')
 const tocSidebar = requireElement<HTMLElement>('or-toc-sidebar')
@@ -61,6 +62,7 @@ const readFromHereBtn = requireElement<HTMLButtonElement>('or-read-from-here')
 interface BlockBase {
   /** Nearest preceding heading, already stripped of Markdown marks. */
   heading: string
+  centered?: boolean
 }
 interface HeadingBlock extends BlockBase {
   type: 'heading'
@@ -85,7 +87,40 @@ interface CodeBlock extends BlockBase {
   lang: string
   code: string
 }
-type Block = HeadingBlock | ParagraphBlock | QuoteBlock | ListBlock | CodeBlock
+interface TableBlock extends BlockBase {
+  type: 'table'
+  rows: string[][]
+  alignments: string[]
+}
+type Block = HeadingBlock | ParagraphBlock | QuoteBlock | ListBlock | CodeBlock | TableBlock
+
+function tableCells(line: string): string[] | null {
+  let value = line.trim()
+  if (!value.includes('|')) return null
+  if (value.startsWith('|')) value = value.slice(1)
+  if (value.endsWith('|') && !value.endsWith('\\|')) value = value.slice(0, -1)
+  const cells: string[] = []
+  let current = ''
+  let code = 0
+  for (let i = 0; i < value.length; i++) {
+    const char = value[i]!
+    if (char === '\\' && value[i + 1] === '|') { current += '\\|'; i++; continue }
+    if (char === '`') {
+      let end = i + 1
+      while (value[end] === '`') end++
+      const length = end - i
+      if (!code) code = length
+      else if (code === length) code = 0
+      current += value.slice(i, end)
+      i = end - 1
+      continue
+    }
+    if (char === '|' && !code) { cells.push(current.trim()); current = ''; continue }
+    current += char
+  }
+  cells.push(current.trim())
+  return cells
+}
 
 function stripFrontmatter(text: string): string {
   if (!/^---[ \t]*\n/.test(text)) return text
@@ -96,6 +131,8 @@ function stripFrontmatter(text: string): string {
 function plainHeading(text: string): string {
   return text
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/!\[[^\]]*\]\[[^\]]*\]/g, '')
+    .replace(/`[^`\n]*`|<\/?(?:p|a|span|strong|em|b|i|br)(?:[ \t]+[a-zA-Z_:][\w:.-]*[ \t]*=[ \t]*(?:"[^"<>\n]*"|'[^'<>\n]*'|[^\s<>`=]+))*[ \t]*\/?>/gi, match => match.startsWith('`') ? match : '')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/[*_~`]/g, '')
     .trim()
@@ -117,10 +154,12 @@ function parseMarkdown(input: string): Block[] {
   let fenceLength = 0
   let codeLang = ''
   let codeLines: string[] = []
+  let inComment = false
+  let centered = false
 
   const flushParagraph = (): void => {
     if (paragraph.length === 0) return
-    blocks.push({ type: 'paragraph', text: paragraph.join('\n'), heading })
+    blocks.push({ type: 'paragraph', text: paragraph.join('\n'), heading, centered })
     paragraph = []
   }
   const flushQuote = (): void => {
@@ -149,7 +188,9 @@ function parseMarkdown(input: string): Block[] {
     codeLang = ''
   }
 
-  for (const line of lines) {
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    let line = lines[lineIndex]!
+    if (centered && (/^(?: {0,3}(?:#{1,6}\s|>|[-*+]\s|\d+[.)]\s|`{3,}|~{3,}|(?:-{3,}|\*{3,}|_{3,})\s*$)|\s*\||\s*<h[1-6]\b)/i.test(line))) { flushAll(); centered = false }
     const fence = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\n]*)$/.exec(line)
 
     if (inFence) {
@@ -172,8 +213,52 @@ function parseMarkdown(input: string): Block[] {
       continue
     }
 
+    if (inComment) {
+      const end = line.indexOf('-->')
+      if (end < 0) continue
+      line = line.slice(end + 3)
+      inComment = false
+    }
+    line = line.replace(/<!--[\s\S]*?-->/g, '')
+    const commentStart = line.indexOf('<!--')
+    if (commentStart >= 0) { line = line.slice(0, commentStart); inComment = true }
+    if (/^\s*\[[^\]]+\]:\s*\S+/.test(line)) continue
+    const htmlHeading = /^\s*<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>\s*$/i.exec(line)
+    if (htmlHeading) {
+      flushAll()
+      const raw = htmlHeading[2]!
+      heading = plainHeading(raw)
+      blocks.push({ type: 'heading', level: Number(htmlHeading[1]), text: raw, heading, centered: /\balign\s*=\s*["']?center/i.test(line) })
+      continue
+    }
+    const originalBlank = !line.trim()
+    const opensCenteredParagraph = /<p\b[^>]*\balign\s*=\s*["']?center/i.test(line)
+    if (opensCenteredParagraph) { flushAll(); centered = true }
+    const closesCenteredParagraph = /<\/p\s*>/i.test(line) && centered
+    line = line.replace(/`[^`\n]*`|<\/?(?:p|a|span|strong|em|b|i)(?:[ \t]+[a-zA-Z_:][\w:.-]*[ \t]*=[ \t]*(?:"[^"<>\n]*"|'[^'<>\n]*'|[^\s<>`=]+))*[ \t]*\/?>/gi, match => match.startsWith('`') ? match : '')
+
     if (!line.trim()) {
       flushAll()
+      if (originalBlank || closesCenteredParagraph) centered = false
+      continue
+    }
+
+    const header = tableCells(line)
+    const separator = tableCells(lines[lineIndex + 1] ?? '')
+    if (!/^[ \t]*(?:>|[-*+]\s|\d+[.)]\s)/.test(line) && header && separator && header.length === separator.length && separator.every(cell => /^:?-+:?$/.test(cell))) {
+      flushAll()
+      const alignments = separator.map(cell => cell.startsWith(':') && cell.endsWith(':') ? 'center' : cell.endsWith(':') ? 'right' : 'left')
+      const rows = [header]
+      lineIndex++
+      while (lineIndex + 1 < lines.length) {
+        const next = lines[lineIndex + 1]!
+        if (/^[ \t]*(?:>|[-*+]\s|\d+[.)]\s)/.test(next)) break
+        const row = tableCells(next)
+        if (!row) break
+        rows.push(header.map((_, i) => row[i] ?? ''))
+        lineIndex++
+      }
+      blocks.push({ type: 'table', rows, alignments, heading })
       continue
     }
 
@@ -214,6 +299,7 @@ function parseMarkdown(input: string): Block[] {
     flushQuote()
     flushList()
     paragraph.push(line.trim())
+    if (closesCenteredParagraph) { flushParagraph(); centered = false }
   }
 
   if (inFence) pushCode()
@@ -239,6 +325,16 @@ let tocEntries: Array<{ blockIndex: number; link: HTMLAnchorElement }> = []
 let activeIndex = -1
 let lastText: string | null = null
 let lastDocKey = ''
+let renderGeneration = 0
+let imageUrls: string[] = []
+let activeImageLoads = 0
+const imageQueue: Array<() => void> = []
+async function withImageSlot(work: () => Promise<void>): Promise<void> {
+  if (activeImageLoads >= 5) await new Promise<void>(resolve => imageQueue.push(resolve))
+  activeImageLoads++
+  try { await work() } finally { activeImageLoads--; imageQueue.shift()?.() }
+}
+let imageReferences = new Map<string, { src: string; title?: string }>()
 let locale: Locale = resolveLocale('auto', orca.locale)
 let sourceTitle = t(locale, 'markdownTitle')
 let defaultSourceTitle = true
@@ -309,7 +405,7 @@ function registerSentence(span: HTMLElement, text: string, meta: SentenceMeta): 
   sentenceElements.push(span)
 }
 
-function appendSentences(
+function appendTextSentences(
   container: HTMLElement,
   text: string,
   blockIndex: number,
@@ -327,6 +423,81 @@ function appendSentences(
     container.appendChild(span)
     previous = chunk.text
   }
+}
+
+function revokeImages(): void {
+  renderGeneration++
+  for (const url of imageUrls) URL.revokeObjectURL(url)
+  imageUrls = []
+}
+
+function imageAttribute(tag: string, name: string): string {
+  const match = new RegExp('(?:^|\\s)' + name + '\\s*=\\s*(?:"([^"]*)"|\x27([^\x27]*)\x27|([^\\s>]+))', 'i').exec(tag)
+  const value = match?.[1] ?? match?.[2] ?? match?.[3] ?? ''
+  return match?.[3] && /\/>$/.test(tag) && value.endsWith('/') ? value.slice(0, -1) : value
+}
+
+function appendImage(container: HTMLElement, src: string, alt: string, title: string, width: string, height: string): void {
+  const holder = document.createElement('span')
+  holder.className = 'or-md-image'
+  const fallback = (): void => {
+    if (generation !== renderGeneration) return
+    const element = document.createElement('span')
+    element.className = 'or-md-img-fallback'
+    element.textContent = alt || src.split('/').pop() || 'Image'
+    holder.replaceChildren(element)
+  }
+  const image = document.createElement('img')
+  image.alt = alt
+  image.hidden = true
+  if (title) image.title = title
+  if (/^\d{1,4}$/.test(width)) image.width = Number(width)
+  if (/^\d{1,4}$/.test(height)) image.height = Number(height)
+  image.onerror = fallback
+  const showImage = (resolvedSrc: string): void => {
+    image.src = resolvedSrc
+    image.hidden = false
+  }
+  holder.appendChild(image)
+  container.appendChild(holder)
+  const generation = renderGeneration
+  if (/^data:image\/(?:png|jpe?g|gif|webp|bmp|avif);base64,[a-z0-9+/=]+$/i.test(src)) { showImage(src); return }
+  if (/^(?:data:|blob:|file:|javascript:|\/\/)/i.test(src)) { fallback(); return }
+  void withImageSlot(async () => {
+    if (generation !== renderGeneration) return
+    const chunks: Uint8Array<ArrayBuffer>[] = []
+    let offset = 0
+    for (;;) {
+      const part = await orca.plugin.request('markdown.readImageChunk', { src, docKey: lastDocKey, offset })
+      if (generation !== renderGeneration) return
+      if (part.nextOffset < offset || (!part.done && part.nextOffset === offset) || part.totalBytes > 16 * 1024 * 1024) throw new Error('Invalid image chunk')
+      if (offset === 0 && part.done) { showImage(`data:${part.mime};base64,${part.base64}`); return }
+      const binary = atob(part.base64)
+      chunks.push(Uint8Array.from(binary, char => char.charCodeAt(0)))
+      offset = part.nextOffset
+      if (part.done) {
+        const blob = new Blob(chunks, { type: part.mime })
+        if (typeof URL.createObjectURL === 'function') { const url = URL.createObjectURL(blob); imageUrls.push(url); showImage(url) }
+        else { let data = ''; for (const chunk of chunks) for (const byte of chunk) data += String.fromCharCode(byte); showImage(`data:${part.mime};base64,${btoa(data)}`) }
+        return
+      }
+    }
+  }).catch(fallback)
+}
+
+function appendSentences(container: HTMLElement, text: string, blockIndex: number, heading: string, stripMarkdown = true): void {
+  if (!stripMarkdown) { appendTextSentences(container, text, blockIndex, heading, false); return }
+  const pattern = /!\[([^\]]*)\]\((<[^>\n]+>|\S+?)(?:\s+["']([^"']*)["'])?\)|!\[([^\]]*)\]\[([^\]]*)\]|<img\b[^>]*>/gi
+  let position = 0
+  for (const match of text.matchAll(pattern)) {
+    appendTextSentences(container, text.slice(position, match.index).replace(/`[^`\n]*`|<\/?(?:p|a|span|strong|em|b|i|br)(?:[ \t]+[a-zA-Z_:][\w:.-]*[ \t]*=[ \t]*(?:"[^"<>\n]*"|'[^'<>\n]*'|[^\s<>`=]+))*[ \t]*\/?>/gi, match => match.startsWith('`') ? match : ''), blockIndex, heading)
+    let src = (match[2] ?? '').replace(/^<([^>]+)>$/, '$1'), alt = match[1] ?? '', title = match[3] ?? '', width = '', height = ''
+    if (match[4] !== undefined) { alt = match[4]; const ref = imageReferences.get((match[5] || alt).trim().toLowerCase()); src = ref?.src ?? ''; title = ref?.title ?? '' }
+    if (match[0].startsWith('<')) { src = imageAttribute(match[0], 'src'); alt = imageAttribute(match[0], 'alt'); title = imageAttribute(match[0], 'title'); width = imageAttribute(match[0], 'width'); height = imageAttribute(match[0], 'height') }
+    appendImage(container, src, alt, title, width, height)
+    position = match.index! + match[0].length
+  }
+  appendTextSentences(container, text.slice(position).replace(/`[^`\n]*`|<\/?(?:p|a|span|strong|em|b|i|br)(?:[ \t]+[a-zA-Z_:][\w:.-]*[ \t]*=[ \t]*(?:"[^"<>\n]*"|'[^'<>\n]*'|[^\s<>`=]+))*[ \t]*\/?>/gi, match => match.startsWith('`') ? match : ''), blockIndex, heading)
 }
 
 function appendCodePlaceholder(
@@ -370,6 +541,21 @@ function addTocEntry(blockIndex: number, label: string, targetId: string): void 
 }
 
 function renderDocument(rawText: string): void {
+  revokeImages()
+  imageReferences = new Map()
+  let referenceFence = ''
+  let referenceComment = false
+  for (const line of rawText.split(/\r?\n/)) {
+    const fence = /^\s*(`{3,}|~{3,})/.exec(line)
+    if (fence) { if (!referenceFence) referenceFence = fence[1]![0]!; else if (referenceFence === fence[1]![0]) referenceFence = ''; continue }
+    if (referenceFence) continue
+    let current = line
+    if (referenceComment) { const end = current.indexOf('-->'); if (end < 0) continue; current = current.slice(end + 3); referenceComment = false }
+    current = current.replace(/<!--[\s\S]*?-->/g, '')
+    if (current.includes('<!--')) { current = current.slice(0, current.indexOf('<!--')); referenceComment = true }
+    const match = /^\s*\[([^\]]+)\]:\s*(\S+)(?:\s+["']([^"']*)["'])?\s*$/.exec(current)
+    if (match && !imageReferences.has(match[1]!.trim().toLowerCase())) imageReferences.set(match[1]!.trim().toLowerCase(), { src: match[2]!, title: match[3] })
+  }
   lastText = rawText
   const blocks = parseMarkdown(rawText)
   const firstHeading = blocks.find((block): block is HeadingBlock => block.type === 'heading')
@@ -415,9 +601,34 @@ function renderDocument(rawText: string): void {
     })
   }
   blocks.forEach((block, blockIndex) => {
+    if (block.type === 'table') {
+      const wrapper = document.createElement('div')
+      wrapper.className = 'or-md-table-wrap'
+      const table = document.createElement('table')
+      const start = sentences.length
+      const head = document.createElement('thead')
+      const body = document.createElement('tbody')
+      block.rows.forEach((row, rowIndex) => {
+        const tr = document.createElement('tr')
+        row.forEach((value, index) => {
+          const cell = document.createElement(rowIndex === 0 ? 'th' : 'td')
+          cell.style.textAlign = block.alignments[index] ?? 'left'
+          appendSentences(cell, value.replace(/\\\|/g, '|'), blockIndex, block.heading)
+          tr.appendChild(cell)
+        })
+        ;(rowIndex === 0 ? head : body).appendChild(tr)
+      })
+      table.appendChild(head)
+      if (block.rows.length > 1) table.appendChild(body)
+      wrapper.appendChild(table)
+      addButton(wrapper, start)
+      article.appendChild(wrapper)
+      return
+    }
     if (block.type === 'heading') {
       const start = sentences.length
       const headingEl = document.createElement(`h${block.level}`)
+      if (block.centered) headingEl.style.textAlign = 'center'
       headingEl.id = `or-block-${blockIndex}`
       appendSentences(headingEl, block.text, blockIndex, block.heading)
       addButton(headingEl, start)
@@ -473,6 +684,8 @@ function renderDocument(rawText: string): void {
     }
 
     const element = document.createElement(block.type === 'quote' ? 'blockquote' : 'p')
+    if (block.centered) element.style.textAlign = 'center'
+    if (block.type === 'paragraph' && (block.text.match(/!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])|<img\b[^>]*>/gi)?.length ?? 0) > 1) element.classList.add('or-md-img-row')
     const start = sentences.length
     appendSentences(element, block.text, blockIndex, block.heading)
     addButton(element, start)
@@ -775,6 +988,47 @@ providerSelect.addEventListener('change', () => {
   void orca.plugin.request('settings.update', { patch: { provider } }).catch(() => {})
 })
 
+widthSelect.addEventListener('change', () => {
+  widthSeq++
+  const preset = parseReadingWidth(widthSelect.value)
+  applyReadingWidth(preset)
+  if (typeof orca.storage?.set === 'function') {
+    void orca.storage.set(READING_WIDTH_KEY, preset).catch(() => {})
+  }
+})
+
+type ReadingWidthPreset = 'compact' | 'medium' | 'wide' | 'full'
+const READING_WIDTH_KEY = 'md:readingWidth'
+const READING_WIDTH_VALUES: Record<ReadingWidthPreset, string> = {
+  compact: '72ch',
+  medium: '96ch',
+  wide: '120ch',
+  full: '100%'
+}
+let widthSeq = 0
+
+function parseReadingWidth(value: unknown): ReadingWidthPreset {
+  return value === 'compact' || value === 'medium' || value === 'wide' || value === 'full' ? value : 'medium'
+}
+
+function applyReadingWidth(preset: ReadingWidthPreset): void {
+  article.dataset.width = preset
+  article.style.maxWidth = READING_WIDTH_VALUES[preset]
+  widthSelect.value = preset
+}
+
+async function loadReadingWidth(): Promise<void> {
+  if (typeof orca.storage?.get !== 'function') return
+  const seq = ++widthSeq
+  try {
+    const saved = await orca.storage.get(READING_WIDTH_KEY)
+    if (seq !== widthSeq) return
+    if (saved !== null && saved !== undefined) applyReadingWidth(parseReadingWidth(saved))
+  } catch {
+    // Keep current width preset if storage read fails.
+  }
+}
+
 skipCodeToggle.addEventListener('change', () => {
   const skipCodeBlocks = skipCodeToggle.checked
   currentSettings = { ...currentSettings, skipCodeBlocks }
@@ -854,6 +1108,7 @@ readFromHereBtn.addEventListener('click', () => {
 })
 
 window.addEventListener('beforeunload', () => {
+  revokeImages()
   if (selectionRaf !== null) {
     window.cancelAnimationFrame(selectionRaf)
     selectionRaf = null
@@ -869,6 +1124,15 @@ window.addEventListener('beforeunload', () => {
 // ---------------------------------------------------------------------------
 
 async function init(): Promise<void> {
+  applyReadingWidth('medium')
+  void loadReadingWidth()
+  if (typeof orca.storage?.onDidChange === 'function') {
+    disposables.push(
+      orca.storage.onDidChange(({ key }) => {
+        if (key === READING_WIDTH_KEY) void loadReadingWidth()
+      })
+    )
+  }
   void orca.plugin.request('locale.report', { locale: orca.locale || (typeof navigator !== 'undefined' ? navigator.language : '') }).catch(() => {})
   disposables.push(orca.on('theme', ({ colorScheme }) => applyTheme(colorScheme)))
 
